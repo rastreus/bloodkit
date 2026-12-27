@@ -63,7 +63,7 @@ float3 grade(float3 c) {
     c *= 1.15;
     return saturate((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14));
 }
-fragment float4 finish_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]],
+fragment float4 finish_fragment(Full in [[stage_in]],
                                 texture2d<float> scene [[texture(0)]], texture2d<float> blur [[texture(1)]]) {
     float3 color = scene.sample(smooth, in.uv).rgb + .22 * blur.sample(smooth, in.uv).rgb;
     float2 v = in.uv - .5;
@@ -108,7 +108,7 @@ float4 glass(Quad q, float2 p, float2 pixel, constant Frame &f, texture2d<float>
     return float4(c * inside, inside + shade * (1 - inside));
 }
 fragment float4 panel_fragment(Part in [[stage_in]], constant Frame &f [[buffer(0)]], const device Quad *all [[buffer(1)]],
-                               texture2d<float> blur [[texture(0)]], texture2d<float> letters [[texture(1)]]) {
+                               texture2d<float> letters [[texture(0)]], texture2d<float> blur [[texture(1)]]) {
     Quad q = all[in.n];
     if (q.kind == 0) return glass(q, in.local, in.at.xy, f, blur);
     float cover = q.kind == 1 ? saturate(.5 - edge(in.local, q.box.zw, q.radius) * f.scale)

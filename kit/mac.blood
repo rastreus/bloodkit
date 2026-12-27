@@ -124,7 +124,7 @@ pub extern service Metal {
 
     @objc("commandBuffer") fn commands(queue: Obj) -> Obj
     @objc("renderPassDescriptor") fn new_pass(c: objc.ObjcClass) -> Obj
-    @objc("setTexture:") fn set_target(color: Obj, texture: Obj)
+    @objc("setTexture:") fn set_target(color: Obj, texture: Option<Obj>)
     @objc("setLoadAction:") fn set_load(color: Obj, action: u64)
     @objc("setStoreAction:") fn set_store(color: Obj, action: u64)
     @objc("renderCommandEncoderWithDescriptor:") fn encoder(commands: Obj, pass: Obj) -> Obj

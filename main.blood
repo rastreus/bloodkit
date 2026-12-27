@@ -33,7 +33,9 @@ fn run() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.AutoreleasePoo
     let seconds: Option<u64> = if limit is .Timed(n) { .Some(n) } else { .None }
     objc.with_autorelease_pool() {
         let gpu = Gpu.open(AURORA)?
+        defer Gpu.close(gpu)
         let demo = Demo.new(gpu, std.perf.now_ns())?
+        defer Demo.close(demo)
         run_window(WINDOW, seconds, mut gpu) { renderer, stats, input, mouse, dt =>
             demo.render(mut renderer, stats, input, mouse, dt)
         }?
@@ -50,11 +52,11 @@ struct Demo {
     well: Well
     hud: Hud
     pipeline: Obj
-    buffers: Vec<Obj>
+    buffers: Vec<SharedBuffer>
 }
 
 fn Demo.new(gpu: Gpu, seed: u64) -> Demo needs { Mac, Metal } fails { Broken } {
-    let buffers: Vec<Obj> = Vec.with_capacity(IN_FLIGHT)
+    let buffers: Vec<SharedBuffer> = Vec.with_capacity(IN_FLIGHT)
     for _ in 0..IN_FLIGHT {
         buffers.push(buffer(gpu.device, PARTICLES * std.mem.size_of<Particle>())?)
     }
@@ -75,10 +77,15 @@ fn Demo.render(mut d: Demo, mut gpu: Gpu, stats: Stats, input: Frame, mouse: Mou
     gpu.draw(frame, d.hud.quads) { encoder, slot =>
         let shared = d.buffers[slot]
         let count = std.num.min(d.dots.len(), PARTICLES)
-        let _ = ParticleUpload.copy_particles(Metal.contents(shared), d.dots, count * std.mem.size_of<Particle>())
+        let _ = ParticleUpload.copy_particles(shared.contents, d.dots, count * std.mem.size_of<Particle>())
         Metal.use_pipeline(encoder, d.pipeline)
         Metal.vertex_frame(encoder, frame, std.mem.size_of<Frame>(), 0)
-        Metal.vertex_buffer(encoder, shared, 0, 1)
+        Metal.vertex_buffer(encoder, shared.handle, 0, 1)
         Metal.draw(encoder, SHAPE_STRIP, 0, 4, count)
     }
+}
+
+fn Demo.close(d: Demo) needs { Mac } {
+    for b in d.buffers { Mac.release(b.handle) }
+    Mac.release(d.pipeline)
 }

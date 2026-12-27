@@ -27,7 +27,7 @@ const IN_FLIGHT: u64 = 3
 @derive(Copy)
 struct Slot {
     commands: Option<Obj> = .None
-    quads: Obj
+    quads: SharedBuffer
 }
 
 /// How a pipeline lays its colour over what is there.
@@ -45,6 +45,7 @@ struct Targets {
 pub struct Gpu {
     device: Obj
     queue: Obj
+    pass: RenderPass
     layer: Obj
     library: Obj
     scene: Obj
@@ -84,6 +85,7 @@ fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
 
 fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend: Blend) -> Obj needs { Mac, Metal } fails { Broken } {
     let .Some(v) = Metal.function(library, text(vert)?) else { fail Broken { why: "no shader $vert" } }
+    defer Mac.release(v)
     let .Some(f) = Metal.function(library, text(frag)?) else { fail Broken { why: "no shader $frag" } }
     let p = Mac.make(Metal.pipeline_class())
     Metal.set_vertex(p, v)
@@ -101,7 +103,6 @@ fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend:
     let error: Option<Obj> = .None
     let made = Metal.pipeline(device, p, mut error)
     Mac.release(p)
-    Mac.release(v)
     Mac.release(f)
     let .Some(state) = made else { fail Broken { why: reason(error) } }
     state
@@ -115,7 +116,7 @@ pub fn Gpu.open(scene_source: str) -> Gpu needs { Mac, Metal, CoreText } fails {
     let error: Option<Obj> = .None
     let source = "$SHARED$scene_source$EFFECTS$PANEL_SHADERS"
     let .Some(library) = Metal.library(device, text(source)?, .None, mut error) else { fail Broken { why: reason(error) } }
-    let slots: Vec<Slot> = []
+    let slots: Vec<Slot> = Vec.with_capacity(IN_FLIGHT)
     for _ in 0..IN_FLIGHT {
         slots.push(Slot {
             quads: buffer(device, QUADS * std.mem.size_of<Quad>())?
@@ -126,6 +127,7 @@ pub fn Gpu.open(scene_source: str) -> Gpu needs { Mac, Metal, CoreText } fails {
     Gpu {
         device
         queue: Metal.queue(device)
+        pass: RenderPass.new()
         layer
         library
         scene: pipeline(device, library, "full_vertex", "scene_fragment", FORMAT_LIGHT, .Replace)?
@@ -140,10 +142,16 @@ pub fn Gpu.open(scene_source: str) -> Gpu needs { Mac, Metal, CoreText } fails {
     }
 }
 
-/// Memory the CPU and the GPU both see.
-fn buffer(device: Obj, bytes: u64) -> Obj needs { Metal } fails { Broken } {
+/// The CPU address stays valid for the lifetime of the shared Metal buffer.
+@derive(Copy)
+pub struct SharedBuffer {
+    pub handle: Obj
+    pub contents: Obj
+}
+
+pub fn buffer(device: Obj, bytes: u64) -> SharedBuffer needs { Metal } fails { Broken } {
     let .Some(b) = Metal.new_buffer(device, bytes, 0) else { fail Broken { why: "no room for a buffer" } }
-    b
+    SharedBuffer { handle: b, contents: Metal.contents(b) }
 }
 
 /// Cuts the letters for a display with `scale` pixels to the point and puts them on the GPU.
@@ -165,48 +173,62 @@ fn target(device: Obj, w: u64, h: u64) -> Obj needs { Metal } fails { Broken } {
 
 /// Makes the textures the size of the window, in pixels. Command buffers keep what they still use.
 pub fn Gpu.resize(mut g: Gpu, w: u64, h: u64, scale: f64) needs { Mac, Metal, CoreText } fails { Broken } {
-    if g.atlas.scale != scale.to_f32() {
+    let changed = g.atlas.scale != scale.to_f32()
+    if changed {
         g.finish_all()
         g.atlas = upload_atlas(g.letters, scale)?
     }
+    if changed || g.targets is .None { Metal.set_scale(g.layer, scale) }
     if g.width == w && g.height == h { return }
-    Metal.set_scale(g.layer, scale)
     Metal.set_drawable_size(g.layer, objc.CgSize.new(w.to_f64(), h.to_f64()))
-    if g.targets is .Some(old) {
-        Mac.release(old.scene)
-        Mac.release(old.small)
-        Mac.release(old.blur)
-    }
-    g.targets = .Some(Targets {
-        scene: target(g.device, w, h)?
-        small: target(g.device, w / BLUR_SHRINK, h / BLUR_SHRINK)?
-        blur: target(g.device, w / BLUR_SHRINK, h / BLUR_SHRINK)?
-    })
+    let small_w = w / BLUR_SHRINK
+    let small_h = h / BLUR_SHRINK
+    let scene = target(g.device, w, h)?
+    errdefer Mac.release(scene)
+    let small = target(g.device, small_w, small_h)?
+    errdefer Mac.release(small)
+    let blur = target(g.device, small_w, small_h)?
+    if g.targets is .Some(old) { old.release() }
+    g.targets = .Some(Targets { scene, small, blur })
     g.width = w
     g.height = h
 }
 
-/// Starts a pass over all of `onto`. Every pass writes each pixel, so nothing is loaded or cleared.
-fn pass(commands: Obj, onto: Obj) -> Obj needs { Metal } {
-    let p = Metal.new_pass(Metal.pass_class())
-    let color = Metal.at(Metal.colors(p), 0)
-    Metal.set_target(color, onto)
-    Metal.set_load(color, 0)
-    Metal.set_store(color, 1)
-    Metal.encoder(commands, p)
+fn Targets.release(t: Targets) needs { Mac } {
+    Mac.release(t.scene)
+    Mac.release(t.small)
+    Mac.release(t.blur)
 }
 
-fn fill(e: Obj, state: Obj, f: Frame) needs { Metal } {
+/// Each encoder captures its attachment at creation. All passes overwrite every pixel.
+@derive(Copy)
+struct RenderPass {
+    descriptor: Obj
+    color: Obj
+}
+
+fn RenderPass.new() -> RenderPass needs { Mac, Metal } {
+    let descriptor = Mac.retain(Metal.new_pass(Metal.pass_class()))
+    let color = Metal.at(Metal.colors(descriptor), 0)
+    Metal.set_load(color, 0)
+    Metal.set_store(color, 1)
+    RenderPass { descriptor, color }
+}
+
+fn RenderPass.begin(p: RenderPass, commands: Obj, target: Obj) -> Obj needs { Metal } {
+    Metal.set_target(p.color, .Some(target))
+    Metal.encoder(commands, p.descriptor)
+}
+
+fn fill(e: Obj, state: Obj) needs { Metal } {
     Metal.use_pipeline(e, state)
-    Metal.fragment_frame(e, f, std.mem.size_of<Frame>(), 0)
     Metal.draw(e, SHAPE_TRIANGLE, 0, 3, 1)
 }
 
-/// A whole pass that turns one picture into another.
-fn copy(commands: Obj, state: Obj, from: Obj, onto: Obj, f: Frame) needs { Metal } {
-    let e = pass(commands, onto)
+fn RenderPass.filter(p: RenderPass, commands: Obj, state: Obj, from: Obj, onto: Obj) needs { Metal } {
+    let e = p.begin(commands, onto)
     Metal.fragment_texture(e, from, 0)
-    fill(e, state, f)
+    fill(e, state)
     Metal.end(e)
 }
 
@@ -239,31 +261,37 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) 
     let output = if given is .Some(drawable) { Metal.texture(drawable) }
                  else if g.offscreen is .Some(color) { color }
                  else { return false }
-    let panel = g.slots[slot].quads
-    let parts = std.num.min(quads.len(), QUADS)
-    let _ = Metal.copy_quads(Metal.contents(panel), quads, parts * std.mem.size_of<Quad>())
     let commands = Mac.retain(Metal.commands(g.queue))
 
-    let light = pass(commands, to.scene)
-    fill(light, g.scene, f)
+    let light = g.pass.begin(commands, to.scene)
+    Metal.fragment_frame(light, f, std.mem.size_of<Frame>(), 0)
+    fill(light, g.scene)
     overlay(light, slot)
     Metal.end(light)
 
-    copy(commands, g.shrink, to.scene, to.blur, f)
-    copy(commands, g.blur_x, to.blur, to.small, f)
-    copy(commands, g.blur_y, to.small, to.blur, f)
+    g.pass.filter(commands, g.shrink, to.scene, to.blur)
+    g.pass.filter(commands, g.blur_x, to.blur, to.small)
+    g.pass.filter(commands, g.blur_y, to.small, to.blur)
 
-    let screen = pass(commands, output)
+    let screen = g.pass.begin(commands, output)
+    // Release the descriptor’s reference to the drawable before returning it to the layer.
+    Metal.set_target(g.pass.color, .None)
     Metal.fragment_texture(screen, to.scene, 0)
     Metal.fragment_texture(screen, to.blur, 1)
-    fill(screen, g.finish, f)
-    Metal.use_pipeline(screen, g.panel)
-    Metal.vertex_frame(screen, f, std.mem.size_of<Frame>(), 0)
-    Metal.vertex_buffer(screen, panel, 0, 1)
-    Metal.fragment_buffer(screen, panel, 0, 1)
-    Metal.fragment_texture(screen, to.blur, 0)
-    Metal.fragment_texture(screen, g.letters, 1)
-    Metal.draw(screen, SHAPE_STRIP, 0, 4, parts)
+    fill(screen, g.finish)
+    if !quads.is_empty() {
+        let panel = g.slots[slot].quads
+        let parts = std.num.min(quads.len(), QUADS)
+        let _ = Metal.copy_quads(panel.contents, quads, parts * std.mem.size_of<Quad>())
+        Metal.use_pipeline(screen, g.panel)
+        Metal.vertex_frame(screen, f, std.mem.size_of<Frame>(), 0)
+        Metal.fragment_frame(screen, f, std.mem.size_of<Frame>(), 0)
+        Metal.vertex_buffer(screen, panel.handle, 0, 1)
+        Metal.fragment_buffer(screen, panel.handle, 0, 1)
+        // Both screen pipelines sample the blur at texture 1.
+        Metal.fragment_texture(screen, g.letters, 0)
+        Metal.draw(screen, SHAPE_STRIP, 0, 4, parts)
+    }
     Metal.end(screen)
 
     if given is .Some(drawable) { Metal.present(commands, drawable, 1.0 / TARGET_FPS) }
@@ -276,4 +304,22 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) 
 /// Lets the GPU finish everything it was given.
 pub fn Gpu.finish_all(mut g: Gpu) needs { Mac, Metal } {
     for slot in 0..IN_FLIGHT { settle(mut g, slot) }
+}
+
+/// Release the renderer's owned objects after the last submission has settled.
+pub fn Gpu.close(g: Gpu) needs { Mac } {
+    if g.targets is .Some(t) { t.release() }
+    for slot in g.slots { Mac.release(slot.quads.handle) }
+    Mac.release(g.pass.descriptor)
+    Mac.release(g.letters)
+    Mac.release(g.panel)
+    Mac.release(g.finish)
+    Mac.release(g.blur_y)
+    Mac.release(g.blur_x)
+    Mac.release(g.shrink)
+    Mac.release(g.scene)
+    Mac.release(g.library)
+    Mac.release(g.layer)
+    Mac.release(g.queue)
+    Mac.release(g.device)
 }

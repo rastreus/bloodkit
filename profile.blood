@@ -6,11 +6,13 @@ const SAMPLES: u64 = 600
 
 fn measure() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
     let gpu = Gpu.open(AURORA)?
+    defer Gpu.close(gpu)
     gpu.resize(2200, 1440, 2.0)?
     let color = texture(gpu.device, FORMAT_SCREEN, gpu.width, gpu.height, USAGE_TARGET, STORAGE_PRIVATE)?
     defer Mac.release(color)
     gpu.offscreen = .Some(color)
     let demo = Demo.new(gpu, 7)?
+    defer Demo.close(demo)
     let stats = Stats.new(0)
     let dt = (1.0 / TARGET_FPS).to_f32()
     let start = std.perf.now_ns()

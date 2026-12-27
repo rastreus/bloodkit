@@ -1,19 +1,22 @@
 #!/bin/sh
-# Builds build/BloodKit.app. `sh build.sh clean` builds from nothing: an empty store, no cached objects.
+# Build and sign a local app. Clean builds use an empty store and no cached objects.
 set -eu
 cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
+case "$#:${1:-}" in
+    0:) ;;
+    1:clean)
+        store=$(mktemp -d)
+        trap 'rm -rf "$store"' EXIT
+        export BLOOD_OBJ_CACHE=0
+        set -- --db "$store"
+        ;;
+    *) echo "usage: build.sh [clean]" >&2; exit 2 ;;
+esac
+
 app=build/BloodKit.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/"
-case "${1:-}" in
-"") blood build bloodkit.main -o "$app/Contents/MacOS/bloodkit" ;;
-clean)
-    store=$(mktemp -d)
-    trap 'rm -rf "$store"' EXIT
-    BLOOD_OBJ_CACHE=0 blood --db "$store" build bloodkit.main -o "$app/Contents/MacOS/bloodkit"
-    ;;
-*) echo "usage: build.sh [clean]" >&2; exit 2 ;;
-esac
+blood "$@" build bloodkit.main -o "$app/Contents/MacOS/bloodkit"
 codesign --force --sign - "$app"

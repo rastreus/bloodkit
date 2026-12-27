@@ -14,6 +14,10 @@ if [ $# -gt 0 ]; then
 fi
 wait "$pid" || { cat "$log"; echo "smoke: it did not leave cleanly" >&2; exit 1; }
 cat "$log"
-grep -q ' 0 GPU errors' "$log"
-[ "$(sed -n 's/ frames in.*//p' "$log")" -gt 300 ]
+grep -q ' 0 GPU errors' "$log" || { echo "smoke: expected zero GPU errors" >&2; exit 1; }
+frames=$(sed -n 's/ frames in.*//p' "$log")
+[ "$frames" -gt 300 ] || {
+    echo "smoke: expected more than 300 frames. Keep the window visible on an unlocked desktop." >&2
+    exit 1
+}
 echo "smoke: ok"

@@ -133,7 +133,7 @@ and the simulators.
 
 | Measurement | Result |
 | --- | ---: |
-| Executable inside the signed app bundle | 269,392 bytes |
+| Executable inside the signed app bundle | 269,408 bytes |
 | Clean build | 0.99 s |
 | Rebuild after a one-line edit | 0.58 s |
 

@@ -37,6 +37,8 @@ sh smoke.sh
 ```
 
 See [AGENTS.md](AGENTS.md) for the source map, toolchain setup and type-checking commands.
+The [BloodKit agent skill](skills/bloodkit/SKILL.md) walks through a frame and shows
+how to change the sky, add a HUD row, tune the swarm and display a different reading.
 
 ## How it works
 

@@ -3,6 +3,9 @@
 BloodKit is a native macOS demo. Blood runs the event loop, simulates 20,000 particles
 and lays out the HUD. Metal draws the whole scene, including the glass and text.
 
+Start with the [BloodKit skill](skills/bloodkit/SKILL.md) to follow a frame
+from input to presentation or try a change to the sky, HUD, swarm or stats.
+
 ## Set up
 
 Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and

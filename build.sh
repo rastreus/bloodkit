@@ -3,6 +3,11 @@
 set -eu
 cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
+name=BloodKit
+entry=bloodkit.main
+case "${1:-}" in
+    plasma) name=$1; entry="bloodkit.$name.main"; shift ;;
+esac
 case "$#:${1:-}" in
     0:) ;;
     1:clean)
@@ -11,12 +16,16 @@ case "$#:${1:-}" in
         export BLOOD_OBJ_CACHE=0
         set -- --db "$store"
         ;;
-    *) echo "usage: build.sh [clean]" >&2; exit 2 ;;
+    *) echo "usage: build.sh [plasma] [clean]" >&2; exit 2 ;;
 esac
 
-app=build/BloodKit.app
+app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/"
-blood "$@" build bloodkit.main -o "$app/Contents/MacOS/bloodkit"
+if [ "$name" != BloodKit ]; then
+    plutil -replace CFBundleName -string "$name" "$app/Contents/Info.plist"
+    plutil -replace CFBundleIdentifier -string "com.rastreus.bloodkit.$name" "$app/Contents/Info.plist"
+fi
+blood "$@" build "$entry" -o "$app/Contents/MacOS/bloodkit"
 codesign --force --sign - "$app"

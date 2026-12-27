@@ -1,0 +1,57 @@
+/// Shared startup. Each main grants the kit's services and supplies a scene.
+namespace bloodkit
+
+bundle Example = { Mac, Metal, CoreText, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host }
+
+fn example(title: str, source: str, render: (mut Gpu, Stats, Frame, Mouse, f32) -> bool) -> u8
+    needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } {
+    try {
+        objc.with_autorelease_pool() {
+            let gpu = Gpu.open(source)?
+            defer Gpu.close(gpu)
+            frames(mut gpu, title, render)?
+        }
+    } catch {
+        Broken { why } => {
+            std.sys.Stdio.eprintln("$title: $why")
+            1
+        }
+    }
+}
+
+fn frames(mut gpu: Gpu, title: str, render: (mut Gpu, Stats, Frame, Mouse, f32) -> bool) -> u8
+    needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
+    let window = WindowConfig { title: title.clone(), width: 960.0, height: 640.0 }
+    let args = std.os.args()
+    if args.len() == 1 && args[0] == "--offscreen" { return offscreen(mut gpu, window, render)? }
+    let limit: Option<u64> = .None
+    if args.len() != 0 {
+        if args.len() != 2 || args[0] != "--seconds" { fail Broken { why: "expected --seconds N or --offscreen" } }
+        let n = std.num.parse_u64(args[1]) catch { _ => fail Broken { why: "--seconds takes a whole number" } }
+        limit = .Some(n)
+    }
+    run_window(window, limit, mut gpu, render)?
+}
+
+/// Run the same callback without a drawable on a locked desktop.
+fn offscreen(mut gpu: Gpu, window: WindowConfig, render: (mut Gpu, Stats, Frame, Mouse, f32) -> bool) -> u8
+    needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
+    gpu.resize(window.width.to_u64(), window.height.to_u64(), 1.0)?
+    let color = texture(gpu.device, FORMAT_SCREEN, gpu.width, gpu.height, USAGE_TARGET, STORAGE_PRIVATE)?
+    defer Mac.release(color)
+    gpu.offscreen = .Some(color)
+    let stats = Stats.new(0)
+    let dt = (1.0 / TARGET_FPS).to_f32()
+    for i in 0..360 {
+        objc.with_autorelease_pool() {
+            let frame = Frame {
+                width: window.width.to_f32(), height: window.height.to_f32(), scale: 1.0
+                time: i.to_f32() * dt, cursor_x: 480.0, cursor_y: 320.0, pull: 0.0
+            }
+            if !render(mut gpu, stats, frame, .Over, dt) { fail Broken { why: "no offscreen target" } }
+        }
+    }
+    gpu.finish_all()
+    std.sys.Stdio.eprintln("360 offscreen frames, ${gpu.errors} GPU errors")
+    if gpu.errors == 0 { 0 } else { 1 }
+}

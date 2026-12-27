@@ -1,0 +1,33 @@
+/// Plasma uses just the kit's full-screen triangle, Frame and Gpu.draw.
+/// Move the pointer to bend the waves. Press to pinch them tighter.
+namespace bloodkit.plasma
+
+const PLASMA: str = r#"
+fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    // Use window heights on both axes to keep the ripples round.
+    float2 p = (in.uv - .5) * f.size / f.size.y;
+    float2 delta = (in.uv * f.size - f.cursor) / f.size.y;
+    float t = f.time * .65;
+    p += delta * (.4 + f.pull) * exp(-7. * dot(delta, delta));
+
+    float wave = sin(8. * p.x + t + 2. * sin(5. * p.y - t));
+    wave += cos(9. * p.y - t + 1.6 * sin(6. * p.x + t));
+    wave += sin(17. * length(delta) - 3. * t);
+    float3 pigment = .5 + .5 * cos(wave * 1.4 + float3(0., 2., 4.));
+    float filament = pow(.5 + .5 * cos(8. * wave), 18.);
+    return float4(.006 + pigment * pigment * (.31 + filament), 1.);
+}
+"#
+
+pub fn main() -> u8 {
+    provide { bloodkit.Example } {
+        bloodkit.example("Plasma", PLASMA) { gpu, _stats, input, mouse, _dt =>
+            let frame = if mouse == .Away {
+                bloodkit.Frame { cursor_x: input.width * 0.5, cursor_y: input.height * 0.5, ..input }
+            } else {
+                bloodkit.Frame { pull: if mouse == .Pressed { 1.0 } else { 0.0 }, ..input }
+            }
+            gpu.draw(frame, []) { _encoder, _slot => () }
+        }
+    }
+}

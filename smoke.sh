@@ -3,9 +3,13 @@
 # `sh smoke.sh shot.png` also takes a picture of its window, and of nothing else.
 set -eu
 cd "$(dirname "$0")"
+name=BloodKit
+case "${1:-}" in
+    plasma) name=$1; shift ;;
+esac
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-build/BloodKit.app/Contents/MacOS/bloodkit --seconds 12 2>"$log" &
+"build/$name.app/Contents/MacOS/bloodkit" --seconds 12 2>"$log" &
 pid=$!
 sleep 10.5
 kill -0 "$pid" || { cat "$log"; echo "smoke: it died within 10 seconds" >&2; exit 1; }

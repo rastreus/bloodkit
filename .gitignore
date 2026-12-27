@@ -1,2 +1,5 @@
-.blood/
-build/
+# Local Blood cache and downloaded packages
+/.blood/
+
+# Executable and signed macOS app bundle
+/build/

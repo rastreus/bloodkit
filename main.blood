@@ -91,6 +91,10 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
 
     let start = std.perf.now_ns()
     let frames: u64 = 0
+    let dots = scatter(PARTICLES, 1100.0, 720.0, start)
+    let well = Well {}
+    let before = start
+    let work: u64 = 0
     let open = true
     while open {
         objc.with_autorelease_pool() {
@@ -103,17 +107,29 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
                 let size = Mac.frame(Mac.content(window)).size
                 let scale = Mac.scale(window)
                 gpu.resize((size.width * scale).to_u64(), (size.height * scale).to_u64(), scale)?
+                let now = std.perf.now_ns()
+                let dt = (now - before).to_f32() / 1.0e9
+                before = now
+                let time = seconds_since(start).to_f32()
+                let width = size.width.to_f32()
+                let height = size.height.to_f32()
                 let mouse = Mac.mouse(window)
+                let x = mouse.x.to_f32()
+                let y = height - mouse.y.to_f32()
+                let inside = x >= 0.0 && y >= 0.0 && x <= width && y <= height
+                well.follow(x, y, inside, Mac.buttons(Mac.event_class()) & 1 != 0, dt)
+                step(mut dots, well, width, height, time, dt)
+                work += std.perf.now_ns() - now
                 let frame = Frame {
-                    width: size.width.to_f32()
-                    height: size.height.to_f32()
-                    cursor_x: mouse.x.to_f32()
-                    cursor_y: (size.height - mouse.y).to_f32()
-                    time: seconds_since(start).to_f32()
-                    pull: 1.0
+                    width
+                    height
+                    cursor_x: well.x
+                    cursor_y: well.y
+                    time
+                    pull: well.pull
                     scale: scale.to_f32()
                 }
-                if gpu.draw(frame) { frames += 1 }
+                if gpu.draw(frame, dots) { frames += 1 }
             }
         }
     }
@@ -121,7 +137,7 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
     if limit is .Some(_) {
         let took = seconds_since(start)
         let rate = std.text.fmt_f64_fixed(frames.to_f64() / took, 1)
-        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors")
+        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f64_fixed(work.to_f64() / 1.0e6 / frames.to_f64(), 2)} ms physics")
     }
     0
 }

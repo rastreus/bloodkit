@@ -1,0 +1,96 @@
+/// The particle field. Each particle is on a spring to a place of its own and floats around it. The
+/// cursor is a well that draws them in, swings them round and will not let them reach its middle.
+namespace bloodkit
+
+pub const PARTICLES: u64 = 20_000
+
+/// Accelerations are in points per second squared, for a particle one point away.
+const HOME_SPRING: f32 = 1.5
+const WELL: f32 = 210_000.0
+/// The pull fades past this many points, so that the far field keeps its place.
+const REACH: f32 = 230.0
+const SWIRL: f32 = 0.75
+/// Inside this many points the well pushes back, so the swarm makes a ring.
+const CORE: f32 = 62.0
+const DRAG: f32 = 1.7
+const FLOAT: f32 = 16.0
+/// A stall longer than this is not caught up with. The springs are stable at this step.
+const LONGEST_STEP: f32 = 0.034
+
+/// The vertex shader reads this layout as it is.
+@derive(Copy)
+@repr(C)
+pub struct Particle {
+    pub x: f32
+    pub y: f32
+    pub vx: f32 = 0.0
+    pub vy: f32 = 0.0
+    /// Its place as a fraction of the window, so that it keeps it when the window changes size.
+    pub home_x: f32
+    pub home_y: f32
+    pub phase: f32
+    pub size: f32
+}
+
+/// The cursor as the swarm feels it.
+@derive(Copy)
+pub struct Well {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// 1 draws in, 0 does nothing, below 0 throws out.
+    pub pull: f32 = 0.0
+}
+
+/// Eases the pull towards what the mouse is doing. A cursor that leaves lets go where it left.
+pub fn Well.follow(mut w: Well, x: f32, y: f32, inside: bool, pressed: bool, dt: f32) {
+    let wanted: f32 = 0.0
+    if inside {
+        w.x = x
+        w.y = y
+        wanted = if pressed { -1.6 } else { 1.0 }
+    }
+    let rate: f32 = if pressed { 14.0 } else { 3.5 }
+    w.pull += (wanted - w.pull) * std.f32.min(rate * dt, 1.0)
+}
+
+pub fn scatter(n: u64, width: f32, height: f32, seed: u64) -> Vec<Particle> {
+    let r = std.rand.seeded(seed)
+    let dots: Vec<Particle> = Vec.with_capacity(n)
+    for _ in 0..n {
+        let home_x = r.range_f32(-0.04, 1.04)
+        let home_y = r.range_f32(-0.04, 1.04)
+        let u = r.unit_f32()
+        dots.push(Particle {
+            x: home_x * width
+            y: home_y * height
+            home_x
+            home_y
+            phase: r.range_f32(0.0, std.f32.TAU)
+            size: 0.55 + 1.5 * u * u * u * u
+        })
+    }
+    dots
+}
+
+/// Moves every particle on by `dt` seconds.
+pub fn step(mut dots: [Particle], w: Well, width: f32, height: f32, time: f32, dt: f32) {
+    let h = std.f32.clamp(dt, 0.0, LONGEST_STEP)
+    let core2 = CORE * CORE
+    let reach2 = REACH * REACH
+    let keep = 1.0 / (1.0 + DRAG * h)
+    for p in mut dots {
+        let (sin, cos) = std.f32.sin_cos(time * 0.35 + p.phase)
+        let ax = (p.home_x * width + FLOAT * cos - p.x) * HOME_SPRING
+        let ay = (p.home_y * height + FLOAT * sin - p.y) * HOME_SPRING
+        let dx = w.x - p.x
+        let dy = w.y - p.y
+        let r2 = dx * dx + dy * dy
+        let g = w.pull * WELL / (r2 + core2) * reach2 / (r2 + reach2)
+        let pull = g * (r2 - core2) / (r2 + core2)
+        let turn = g * SWIRL
+        p.vx = (p.vx + (ax + dx * pull - dy * turn) * h) * keep
+        p.vy = (p.vy + (ay + dy * pull + dx * turn) * h) * keep
+        p.x += p.vx * h
+        p.y += p.vy * h
+    }
+}

@@ -9,22 +9,36 @@ const FORMAT_LIGHT: u64 = 115 // RGBA16Float
 const USAGE_TARGET: u64 = 5 // ShaderRead | RenderTarget
 const STORAGE_PRIVATE: u64 = 2
 const SHAPE_TRIANGLE: u64 = 3
+const SHAPE_STRIP: u64 = 4
+const BLEND_ONE: u64 = 1
 const STATUS_ERROR: u64 = 5
 
 /// Frames the CPU may be ahead of the GPU.
 const IN_FLIGHT: u64 = 3
+
+/// What one frame in flight owns. The CPU writes `dots` once `commands` is done.
+@derive(Copy)
+struct Slot {
+    commands: Option<Obj> = .None
+    dots: Obj
+}
+
+/// How a pipeline lays its colour over what is there.
+@derive(Copy, Eq)
+enum Blend { Replace, Add }
 
 pub struct Gpu {
     device: Obj
     queue: Obj
     layer: Obj
     sky: Obj
+    swarm: Obj
     finish: Obj
     /// Set by the first `resize`.
     scene: Option<Obj> = .None
     width: u64 = 0
     height: u64 = 0
-    slots: Vec<Option<Obj>>
+    slots: Vec<Slot>
     turn: u64 = 0
     pub errors: u64 = 0
 }
@@ -41,13 +55,21 @@ fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
     Mac.utf8(Metal.describe(e)).to_str() ?? "Metal's reason is not UTF-8"
 }
 
-fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64) -> Obj needs { Mac, Metal } fails { Broken } {
+fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend: Blend) -> Obj needs { Mac, Metal } fails { Broken } {
     let .Some(v) = Metal.function(library, text(vert)?) else { fail Broken { why: "no shader $vert" } }
     let .Some(f) = Metal.function(library, text(frag)?) else { fail Broken { why: "no shader $frag" } }
     let p = Mac.make(Metal.pipeline_class())
     Metal.set_vertex(p, v)
     Metal.set_fragment(p, f)
-    Metal.set_format(Metal.at(Metal.colors(p), 0), format)
+    let color = Metal.at(Metal.colors(p), 0)
+    Metal.set_format(color, format)
+    if blend != .Replace {
+        Metal.set_blending(color, true)
+        Metal.set_source_color(color, BLEND_ONE)
+        Metal.set_source_alpha(color, BLEND_ONE)
+        Metal.set_under_color(color, BLEND_ONE)
+        Metal.set_under_alpha(color, BLEND_ONE)
+    }
     let error: Option<Obj> = .None
     let made = Metal.pipeline(device, p, mut error)
     Mac.release(p)
@@ -64,14 +86,23 @@ pub fn Gpu.open() -> Gpu needs { Mac, Metal } fails { Broken } {
     Metal.set_format(layer, FORMAT_SCREEN)
     let error: Option<Obj> = .None
     let .Some(library) = Metal.library(device, text(SHADERS)?, .None, mut error) else { fail Broken { why: reason(error) } }
+    let slots: Vec<Slot> = []
+    for _ in 0..IN_FLIGHT { slots.push(Slot { dots: buffer(device, PARTICLES * std.mem.size_of<Particle>())? }) }
     Gpu {
         device
         queue: Metal.queue(device)
         layer
-        sky: pipeline(device, library, "full_vertex", "sky_fragment", FORMAT_LIGHT)?
-        finish: pipeline(device, library, "full_vertex", "finish_fragment", FORMAT_SCREEN)?
-        slots: Vec.filled(IN_FLIGHT, .None)
+        sky: pipeline(device, library, "full_vertex", "sky_fragment", FORMAT_LIGHT, .Replace)?
+        swarm: pipeline(device, library, "swarm_vertex", "swarm_fragment", FORMAT_LIGHT, .Add)?
+        finish: pipeline(device, library, "full_vertex", "finish_fragment", FORMAT_SCREEN, .Replace)?
+        slots
     }
+}
+
+/// Memory the CPU and the GPU both see.
+fn buffer(device: Obj, bytes: u64) -> Obj needs { Metal } fails { Broken } {
+    let .Some(b) = Metal.new_buffer(device, bytes, 0) else { fail Broken { why: "no room for a buffer" } }
+    b
 }
 
 fn target(device: Obj, w: u64, h: u64) -> Obj needs { Metal } fails { Broken } {
@@ -115,23 +146,30 @@ fn fill(e: Obj, state: Obj, f: Frame) needs { Metal } {
 
 /// Waits until the GPU is done with this turn's slot, and counts a frame it could not finish.
 fn settle(mut g: Gpu, slot: u64) needs { Mac, Metal } {
-    let .Some(old) = g.slots[slot] else { return }
+    let .Some(old) = g.slots[slot].commands else { return }
     Metal.wait(old)
     if Metal.status(old) == STATUS_ERROR { g.errors += 1 }
     Mac.release(old)
-    g.slots[slot] = .None
+    g.slots[slot].commands = .None
 }
 
 /// Draws one frame. False when the window has no drawable to give.
-pub fn Gpu.draw(mut g: Gpu, f: Frame) -> bool needs { Mac, Metal } {
+pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle]) -> bool needs { Mac, Metal } {
     let .Some(scene) = g.scene else { return false }
     let slot = g.turn % IN_FLIGHT
     settle(mut g, slot)
     let .Some(drawable) = Metal.drawable(g.layer) else { return false }
+    let shared = g.slots[slot].dots
+    let count = std.num.min(dots.len(), PARTICLES)
+    let _ = Metal.copy_particles(Metal.contents(shared), dots, count * std.mem.size_of<Particle>())
     let commands = Mac.retain(Metal.commands(g.queue))
 
     let light = pass(commands, scene)
     fill(light, g.sky, f)
+    Metal.use_pipeline(light, g.swarm)
+    Metal.vertex_frame(light, f, std.mem.size_of<Frame>(), 0)
+    Metal.vertex_buffer(light, shared, 0, 1)
+    Metal.draw(light, SHAPE_STRIP, 0, 4, count)
     Metal.end(light)
 
     let screen = pass(commands, Metal.texture(drawable))
@@ -141,7 +179,7 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame) -> bool needs { Mac, Metal } {
 
     Metal.present(commands, drawable, 1.0 / TARGET_FPS)
     Metal.commit(commands)
-    g.slots[slot] = .Some(commands)
+    g.slots[slot].commands = .Some(commands)
     g.turn += 1
     true
 }

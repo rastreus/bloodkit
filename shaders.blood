@@ -73,9 +73,31 @@ fragment float4 sky_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)
         float body = smoothstep(-.035, .03, above) * exp(-max(above, 0.) * (4.6 - .7 * i));
         float ray = fbm(float2(q.x * 7 + wander * 11 + i * 13, f.time * .14 + q.y * .5));
         float fine = noise(float2(q.x * 46 + wander * 60, f.time * .5 + i * 5));
-        color += mix(low[i], high[i], saturate(above * 2.6)) * body * (.12 + 2.2 * ray * ray * ray * (.75 + .5 * fine));
+        color += mix(low[i], high[i], saturate(above * 2.6)) * body * (.05 + 1.35 * ray * ray * ray * (.75 + .5 * fine));
     }
     return float4(color, 1);
+}
+
+// ---- The swarm: a soft streak for each particle, longer and hotter the faster it goes.
+struct Particle { float2 at; float2 velocity; float2 home; float phase; float size; };
+struct Dot { float4 at [[position]]; float2 uv; float3 light; };
+vertex Dot swarm_vertex(uint i [[vertex_id]], uint n [[instance_id]],
+                        constant Frame &f [[buffer(0)]], const device Particle *all [[buffer(1)]]) {
+    Particle p = all[n];
+    float speed = length(p.velocity), heat = saturate(speed / 640);
+    float2 along = speed > 1 ? p.velocity / speed : float2(1, 0), across = float2(-along.y, along.x);
+    float2 corner = float2(i & 1, i >> 1) * 2 - 1;
+    float wide = p.size * 1.7, longer = wide + min(speed * .015, 14.);
+    float2 at = p.at + along * corner.x * longer + across * corner.y * wide;
+    float3 cool = mix(float3(.75, .25, .45), float3(.35, .55, .80), .5 + .5 * sin(p.phase));
+    float3 light = mix(cool, float3(1.5, .62, .28), smoothstep(.05, .6, heat));
+    light = mix(light, float3(2.2, 1.7, 1.3), smoothstep(.7, 1.1, heat));
+    float twinkle = .75 + .25 * sin(f.time * 2 + p.phase * 5);
+    return { float4(at / f.size * float2(2, -2) + float2(-1, 1), 0, 1), corner, light * twinkle * wide / longer };
+}
+fragment float4 swarm_fragment(Dot in [[stage_in]]) {
+    float d = dot(in.uv, in.uv);
+    return float4(in.light * exp(-4.5 * d) * saturate(1.6 - 1.6 * d), 0);
 }
 
 // ---- The finish: light to screen.

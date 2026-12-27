@@ -70,7 +70,10 @@ only at launch.
 
 The reusable code in `kit/` and the demo at the root share one package and
 `namespace bloodkit`. Keep dependencies pointing from the demo into the kit.
-A different consumer should be able to leave the swarm and aurora behind.
+The [standalone examples](../../examples/README.md) share the package and
+give each `pub fn main()` a distinct namespace, such as `bloodkit.plasma`.
+Blood only allows a program root or test to provide `std.sys.Host`. Keep
+`provide { bloodkit.Example }` in each `main`, even with shared startup code.
 
 1. **Open.** Follow `main.blood` for services, autorelease pools, `Gpu.open(AURORA)?`
    and `defer Gpu.close(gpu)`. In `kit/gpu.blood`, Metal compiles the demo source
@@ -115,11 +118,24 @@ return float4(dusk + stars(in.uv * f.size, f.time), 1.0);
 ```
 
 Rebuild and profile to catch Metal errors. Look for stars over a blue-to-orange
-gradient with the swarm and glass intact. For a separate source string, pass it
-to `Gpu.open` in **both** `main.blood` and `profile.blood`. Supply one
+gradient with the swarm and glass intact. When replacing the demo's source
+string, pass it to `Gpu.open` in **both** `main.blood` and `profile.blood`. Supply one
 `scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]])` returning
 `float4`. The prelude supplies `Full`, `Frame`, `hash` and `full_vertex`. A consumer
 without a particle pipeline can pass `{ _encoder, _slot => () }` to `gpu.draw`.
+
+For a standalone scene, start with [Plasma](../../examples/plasma.blood).
+Its `scene_fragment` needs no swarm shaders. Run `sh build.sh plasma clean`
+and `sh smoke.sh plasma`. The example uses `--offscreen` for a render check
+on a locked desktop. The demo's `--profile` exercises the demo callback only.
+
+`run_window` supplies raw cursor coordinates even when the mouse is `.Away`
+and sets `pull` to zero. Decide how to handle an absent cursor and map
+`.Pressed` yourself. [Controls](../../examples/controls.blood) remembers
+the pressed control across frames to distinguish a click from a drag.
+[Flow](../../examples/flow.blood) uses the scene encoder for extra draws.
+The kit overwrites the scene each frame, so Flow redraws the accumulated
+strokes from a seed and a count.
 
 ## Add a HUD row
 
@@ -195,8 +211,8 @@ hold it. Leave permissions and the dependency alone. Name every app and test
 file, including new sources. Omit `package.blood`.
 
 ```sh
-blood check kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile

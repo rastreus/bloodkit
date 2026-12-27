@@ -26,6 +26,9 @@ open build/BloodKit.app
 
 The script signs the app locally. The bundle is not notarized.
 
+For smaller starting points, try the [standalone examples](examples/README.md)
+for a mouse-driven plasma shader, a flow-field painting and an interactive glass panel.
+
 To rebuild from scratch and run the tests, keep the desktop unlocked and the smoke
 test window visible for 12 seconds.
 

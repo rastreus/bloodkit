@@ -53,6 +53,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
 | `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
+| [`examples/`](examples/README.md) | Standalone Plasma, Flow and Controls programs and shared startup |
 | `package.blood`, `package.lock` | Entry point, allowed symbols, frameworks and dependency pin |
 | `Info.plist`, `build.sh`, `smoke.sh` | Bundle metadata, local signing and launch check |
 
@@ -109,8 +110,8 @@ Run the full sequence on an unlocked desktop. Keep the window visible for 12 sec
 BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
-blood check kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile

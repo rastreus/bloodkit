@@ -55,7 +55,7 @@ pub struct Gpu {
     finish: Obj
     panel: Obj
     letters: Obj
-    pub type_: Type
+    pub atlas: Atlas
     /// Set by the first `resize`.
     targets: Option<Targets> = .None
     width: u64 = 0
@@ -123,7 +123,7 @@ pub fn Gpu.open() -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
         })
     }
     let letters = texture(device, FORMAT_LETTERS, SHEET, SHEET, USAGE_READ, STORAGE_SHARED)?
-    let type_ = cut_type(letters, 2.0)?
+    let atlas = upload_atlas(letters, 2.0)?
     Gpu {
         device
         queue: Metal.queue(device)
@@ -135,7 +135,7 @@ pub fn Gpu.open() -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
         blur_y: pipeline(device, library, "full_vertex", "blur_y_fragment", FORMAT_LIGHT, .Replace)?
         panel: pipeline(device, library, "panel_vertex", "panel_fragment", FORMAT_SCREEN, .Over)?
         letters
-        type_
+        atlas
         finish: pipeline(device, library, "full_vertex", "finish_fragment", FORMAT_SCREEN, .Replace)?
         slots
     }
@@ -148,8 +148,8 @@ fn buffer(device: Obj, bytes: u64) -> Obj needs { Metal } fails { Broken } {
 }
 
 /// Cuts the letters for a display with `scale` pixels to the point and puts them on the GPU.
-fn cut_type(letters: Obj, scale: f64) -> Type needs { Metal, CoreText } fails { Broken } {
-    Type.cut(scale) { pixels => Metal.write_texture(letters, Region { width: SHEET, height: SHEET }, 0, pixels, SHEET) }?
+fn upload_atlas(letters: Obj, scale: f64) -> Atlas needs { Metal, CoreText } fails { Broken } {
+    Atlas.cut(scale) { pixels => Metal.write_texture(letters, Region { width: SHEET, height: SHEET }, 0, pixels, SHEET) }?
 }
 
 fn texture(device: Obj, format: u64, w: u64, h: u64, usage: u64, storage: u64) -> Obj needs { Metal } fails { Broken } {
@@ -166,9 +166,9 @@ fn target(device: Obj, w: u64, h: u64) -> Obj needs { Metal } fails { Broken } {
 
 /// Makes the textures the size of the window, in pixels. Command buffers keep what they still use.
 pub fn Gpu.resize(mut g: Gpu, w: u64, h: u64, scale: f64) needs { Mac, Metal, CoreText } fails { Broken } {
-    if g.type_.scale != scale.to_f32() {
+    if g.atlas.scale != scale.to_f32() {
         g.finish_all()
-        g.type_ = cut_type(g.letters, scale)?
+        g.atlas = upload_atlas(g.letters, scale)?
     }
     if g.width == w && g.height == h { return }
     Metal.set_scale(g.layer, scale)

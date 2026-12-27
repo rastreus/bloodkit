@@ -105,7 +105,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
     let well = Well {}
     let before = start
     let stats = Stats.new(PARTICLES, start)
-    let quads: Vec<Quad> = Vec.with_capacity(QUADS)
+    let hud = Hud.new()
     let open = true
     while open {
         objc.with_autorelease_pool() {
@@ -134,7 +134,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
                 let inside = x >= 0.0 && y >= 0.0 && x <= width && y <= height
                 well.follow(x, y, mouse_state(inside), dt)
                 step(mut dots, well, width, height, time, dt)
-                lay_out(mut quads, gpu.type_, stats)
+                hud.layout(gpu.atlas, stats)
                 let frame = Frame {
                     width
                     height
@@ -145,7 +145,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
                     scale: scale.to_f32()
                 }
                 let waited = gpu.waited
-                if gpu.draw(frame, dots, quads) {
+                if gpu.draw(frame, dots, hud.quads) {
                     frames += 1
                     let done = std.perf.now_ns()
                     stats.tick(done, dt * 1000.0, done - now - (gpu.waited - waited))

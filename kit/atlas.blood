@@ -40,14 +40,14 @@ pub struct Face {
 @derive(Copy, Eq)
 pub enum Style { Title, Strong, Body }
 
-pub struct Type {
+pub struct Atlas {
     pub scale: f32
     pub faces: Vec<Face>
 }
 
 fn index(style: Style) -> u64 { match style { .Title => 0, .Strong => 1, .Body => 2 } }
 
-fn letter(t: Type, style: Style, c: u8) -> Letter {
+fn letter(t: Atlas, style: Style, c: u8) -> Letter {
     let known = c >= FIRST && c.to_u64() < FIRST.to_u64() + LETTERS
     let i: u64 = if known { (c - FIRST).to_u64() } else { ('?' - FIRST).to_u64() }
     t.faces[index(style)].letters[i]
@@ -56,10 +56,10 @@ fn letter(t: Type, style: Style, c: u8) -> Letter {
 fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
 /// Pixels from this letter to the next. Every digit is as wide as a zero, so that numbers hold still.
-fn advance(t: Type, style: Style, c: u8) -> f32 { letter(t, style, if is_digit(c) { '0' } else { c }).advance }
+fn advance(t: Atlas, style: Style, c: u8) -> f32 { letter(t, style, if is_digit(c) { '0' } else { c }).advance }
 
 /// The width of `s` in points.
-pub fn Type.width(t: Type, style: Style, s: str) -> f32 {
+pub fn Atlas.width(t: Atlas, style: Style, s: str) -> f32 {
     let sum: f32 = 0.0
     let bytes: [u8] = s
     for c in bytes { sum += advance(t, style, c) }
@@ -67,7 +67,7 @@ pub fn Type.width(t: Type, style: Style, s: str) -> f32 {
 }
 
 /// Sets `s` with its baseline at `y` and its left edge at `x`, on whole pixels.
-pub fn Type.set(t: Type, mut quads: Vec<Quad>, style: Style, s: str, x: f32, y: f32, ink: Ink) {
+pub fn Atlas.set(t: Atlas, mut quads: Vec<Quad>, style: Style, s: str, x: f32, y: f32, ink: Ink) {
     let pen = x * t.scale
     let top = std.f32.floor(y * t.scale + 0.5) - t.faces[index(style)].ascent
     let bytes: [u8] = s
@@ -90,6 +90,7 @@ pub fn Type.set(t: Type, mut quads: Vec<Quad>, style: Style, s: str, x: f32, y: 
 /// Draws one face onto `sheet` from the row `top` down. Gives back the face and the next free row.
 fn cut(sheet: Obj, kind: u32, size: f64, top: f64) -> (Face, f64) needs { CoreText } fails { Broken } {
     let .Some(font) = CoreText.system_font(kind, size, .None) else { fail Broken { why: "no system font" } }
+    defer CoreText.drop(font)
     let codes: Vec<u16> = Vec.with_capacity(LETTERS)
     for i in 0..LETTERS { codes.push((FIRST.to_u64() + i).to_u16()) }
     let glyphs: Vec<u16> = Vec.filled(LETTERS, 0)
@@ -115,20 +116,19 @@ fn cut(sheet: Obj, kind: u32, size: f64, top: f64) -> (Face, f64) needs { CoreTe
     }
     if y + height > side { fail Broken { why: "the letters do not fit their sheet" } }
     CoreText.draw(font, glyphs, places, LETTERS, sheet)
-    CoreText.drop(font)
     (Face { ascent: ascent.to_f32(), letters }, y + height)
 }
 
 /// Cuts every face at `scale` pixels to the point and hands the sheet's pixels to `use_sheet`.
-pub fn Type.cut(scale: f64, use_sheet: (Obj) -> ()) -> Type needs { CoreText } fails { Broken } {
+pub fn Atlas.cut(scale: f64, use_sheet: (Obj) -> ()) -> Atlas needs { CoreText } fails { Broken } {
     let gray = CoreText.gray()
+    defer CoreText.drop(gray)
     let .Some(sheet) = CoreText.bitmap(.None, SHEET, SHEET, 8, SHEET, gray, 0) else { fail Broken { why: "no sheet to draw letters on" } }
-    CoreText.drop(gray)
+    defer CoreText.drop(sheet)
     CoreText.set_gray(sheet, 1.0, 1.0)
     let (title, a) = cut(sheet, 3, 25.0 * scale, 0.0)?
     let (strong, b) = cut(sheet, 3, 13.0 * scale, a)?
     let (body, _) = cut(sheet, 2, 12.0 * scale, b)?
     use_sheet(CoreText.pixels(sheet))
-    CoreText.drop(sheet)
-    Type { scale: scale.to_f32(), faces: [title, strong, body] }
+    Atlas { scale: scale.to_f32(), faces: [title, strong, body] }
 }

@@ -13,7 +13,7 @@ fn measure() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.S
     let dots = scatter(PARTICLES, 1100.0, 720.0, 7)
     let well = Well {}
     let stats = Stats.new(PARTICLES, 0)
-    let quads: Vec<Quad> = Vec.with_capacity(QUADS)
+    let hud = Hud.new()
     let dt = (1.0 / TARGET_FPS).to_f32()
     let start = std.perf.now_ns()
     let allocs = std.perf.heap_allocs()
@@ -32,12 +32,12 @@ fn measure() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.S
             let time = i.to_f32() * dt
             well.follow(550.0, 360.0, .Over, dt)
             step(mut dots, well, 1100.0, 720.0, time, dt)
-            lay_out(mut quads, gpu.type_, stats)
+            hud.layout(gpu.atlas, stats)
             let frame = Frame {
                 width: 1100.0, height: 720.0, scale: 2.0, time
                 cursor_x: well.x, cursor_y: well.y, pull: well.pull
             }
-            if !gpu.draw(frame, dots, quads) { fail Broken { why: "no offscreen target" } }
+            if !gpu.draw(frame, dots, hud.quads) { fail Broken { why: "no offscreen target" } }
             // Serialize submissions so command buffer intervals cannot overlap.
             let submitted = std.perf.now_ns()
             gpu.finish_all()

@@ -1,0 +1,71 @@
+/// A frosted panel and its contents, in points from the top left.
+namespace bloodkit
+
+pub const GLASS: f32 = 0.0
+pub const SOLID: f32 = 1.0
+pub const LETTER: f32 = 2.0
+
+/// Room for the panel, its lines and every letter on it.
+pub const QUADS: u64 = 512
+
+@derive(Copy)
+@repr(C)
+pub struct Ink {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32
+}
+
+/// One rectangle in points. The vertex shader reads this layout as it is.
+@derive(Copy)
+@repr(C)
+pub struct Quad {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+    pub across: f32 = 0.0
+    pub down: f32 = 0.0
+    pub ink: Ink
+    pub kind: f32
+    pub radius: f32 = 0.0
+    pub pad_a: f32 = 0.0
+    pub pad_b: f32 = 0.0
+}
+
+const WHITE: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.95 }
+const SOFT: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.62 }
+const LINE: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.14 }
+
+@derive(Copy)
+pub struct Panel {
+    pub x: f32
+    pub y: f32
+    pub width: f32
+    pub height: f32
+    pub padding: f32 = 20.0
+    pub radius: f32 = 24.0
+}
+
+pub fn Panel.left(p: Panel) -> f32 { p.x + p.padding }
+pub fn Panel.inner_width(p: Panel) -> f32 { p.width - 2.0 * p.padding }
+
+/// Append in paint order. Baselines and divider offsets are relative to the top of the glass.
+pub fn Panel.header(p: Panel, mut out: Vec<Quad>, atlas: Atlas, title: str, subtitle: str) {
+    out.push(Quad { x: p.x, y: p.y, w: p.width, h: p.height, ink: WHITE, kind: GLASS, radius: p.radius })
+    atlas.set(mut out, .Title, title, p.left(), p.y + 38.0, WHITE)
+    atlas.set(mut out, .Body, subtitle, p.left(), p.y + 57.0, SOFT)
+}
+
+pub fn Panel.divider(p: Panel, mut out: Vec<Quad>, offset: f32) {
+    out.push(Quad { x: p.left(), y: p.y + offset, w: p.inner_width(), h: 1.0, ink: LINE, kind: SOLID })
+}
+
+pub fn Panel.row(p: Panel, mut out: Vec<Quad>, atlas: Atlas, baseline: f32, label: str, value: str) {
+    let right = p.x + p.width - p.padding
+    atlas.set(mut out, .Body, label, p.left(), p.y + baseline, SOFT)
+    atlas.set(mut out, .Strong, value, right - atlas.width(.Strong, value), p.y + baseline, WHITE)
+}

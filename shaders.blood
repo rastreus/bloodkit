@@ -1,0 +1,93 @@
+/// Every shader, as Metal source that Blood hands to the driver when the app starts.
+namespace bloodkit
+
+/// What every shader is told about the frame. `Frame` in `SHADERS` has the same fields in the same order.
+@derive(Copy)
+@repr(C)
+pub struct Frame {
+    pub width: f32
+    pub height: f32
+    pub cursor_x: f32
+    pub cursor_y: f32
+    pub time: f32
+    /// How strongly the cursor pulls, 0 to 1. Below 0 it pushes.
+    pub pull: f32
+    pub scale: f32
+    pub pad: f32 = 0.0
+}
+
+pub const SHADERS: str = r#"
+#include <metal_stdlib>
+using namespace metal;
+
+// Lengths are in points with the origin at the top left, as they are in Blood.
+struct Frame { float2 size; float2 cursor; float time; float pull; float scale; float pad; };
+
+float hash(float2 p) {
+    float3 q = fract(float3(p.xyx) * .1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float noise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    f = f * f * (3 - 2 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), f.x),
+               mix(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
+}
+float fbm(float2 p) {
+    float sum = 0, gain = .5;
+    for (int i = 0; i < 5; ++i) {
+        sum += gain * noise(p);
+        p = float2x2(1.6, 1.2, -1.2, 1.6) * p + 7.7;
+        gain *= .5;
+    }
+    return sum;
+}
+
+struct Full { float4 at [[position]]; float2 uv; };
+vertex Full full_vertex(uint i [[vertex_id]]) {
+    float2 p = float2((i << 1) & 2, i & 2);
+    return { float4(p * float2(2, -2) + float2(-1, 1), 0, 1), p };
+}
+
+// ---- The sky: three aurora curtains over faint stars, bent by the cursor like light near a mass.
+float3 stars(float2 p, float time) {
+    float2 cell = floor(p / 26);
+    float chance = hash(cell);
+    float2 spot = (cell + .2 + .6 * float2(hash(cell + 3.1), hash(cell + 8.7))) * 26;
+    float glow = exp(-dot(p - spot, p - spot) * 2.2) * step(.55, chance);
+    return mix(float3(.7, .8, 1), float3(1, .8, .7), hash(cell + 1.7)) * glow * (.35 + .25 * sin(time * 1.5 + chance * 90));
+}
+fragment float4 sky_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    float2 p = in.uv * f.size, d = p - f.cursor;
+    p -= d * f.pull * 2600 / (dot(d, d) + 5200);
+    float2 q = p / f.size.y;
+    float3 color = mix(float3(.004, .005, .016), float3(.035, .008, .03), smoothstep(.1, 1.1, q.y));
+    color += stars(p, f.time);
+    const float3 low[3] = { float3(1.0, .16, .20), float3(.95, .10, .38), float3(.10, .62, .66) };
+    const float3 high[3] = { float3(.42, .05, .55), float3(.25, .06, .60), float3(.05, .16, .55) };
+    for (int i = 0; i < 3; ++i) {
+        float wander = fbm(float2(q.x * .9 + i * 7.3 - f.time * .025, f.time * .05 + i * 3.1));
+        float base = .52 + .16 * i + (wander - .5) * .9;
+        float above = base - q.y;
+        float body = smoothstep(-.035, .03, above) * exp(-max(above, 0.) * (4.6 - .7 * i));
+        float ray = fbm(float2(q.x * 7 + wander * 11 + i * 13, f.time * .14 + q.y * .5));
+        float fine = noise(float2(q.x * 46 + wander * 60, f.time * .5 + i * 5));
+        color += mix(low[i], high[i], saturate(above * 2.6)) * body * (.12 + 2.2 * ray * ray * ray * (.75 + .5 * fine));
+    }
+    return float4(color, 1);
+}
+
+// ---- The finish: light to screen.
+float3 grade(float3 c) {
+    c *= 1.15;
+    return saturate((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14));
+}
+fragment float4 finish_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]], texture2d<float> scene [[texture(0)]]) {
+    constexpr sampler s(filter::linear);
+    float3 color = scene.sample(s, in.uv).rgb;
+    float2 v = in.uv - .5;
+    color *= 1 - .55 * dot(v, v);
+    return float4(grade(color) + (hash(in.at.xy) - .5) / 255, 1);
+}
+"#

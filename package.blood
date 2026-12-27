@@ -1,0 +1,38 @@
+/// BloodKit: a direct-to-Metal macOS demo. There is no C or Objective-C source in this package. Each
+/// name under `symbols` is a system function, class or selector that Blood calls itself.
+Package {
+    name: "bloodkit"
+    version: "0.1.0"
+    toolchain: "0.0.25"
+    entry: "bloodkit.main"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
+    ffi: Ffi {
+        symbols: [
+            // Process, window and events
+            "NSApplication", "NSWindow", "NSString", "NSDate", "NSMenu", "NSMenuItem",
+            "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:", "isHidden",
+            "alloc", "new", "stringWithUTF8String:", "UTF8String", "dateWithTimeIntervalSinceNow:",
+            "initWithContentRect:styleMask:backing:defer:", "setTitle:", "setTitlebarAppearsTransparent:",
+            "setTitleVisibility:", "setReleasedWhenClosed:", "setContentMinSize:", "center", "makeKeyAndOrderFront:",
+            "contentView", "setWantsLayer:", "setLayer:", "frame", "backingScaleFactor", "windowNumber",
+            "isVisible", "isMiniaturized", "occlusionState", "mouseLocationOutsideOfEventStream", "pressedMouseButtons", "NSEvent",
+            "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "type", "keyCode", "modifierFlags",
+            "setMainMenu:", "addItem:", "setSubmenu:", "initWithTitle:action:keyEquivalent:",
+            "sel_registerName", "objc_retain", "objc_release",
+            // Metal
+            "MTLCreateSystemDefaultDevice", "CAMetalLayer", "MTLRenderPassDescriptor", "MTLRenderPipelineDescriptor",
+            "MTLTextureDescriptor", "setDevice:", "setPixelFormat:", "setDrawableSize:", "setContentsScale:",
+            "newCommandQueue", "newLibraryWithSource:options:error:", "localizedDescription", "newFunctionWithName:",
+            "setVertexFunction:", "setFragmentFunction:", "colorAttachments", "objectAtIndexedSubscript:",
+            "newRenderPipelineStateWithDescriptor:error:", "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
+            "setUsage:", "setStorageMode:", "newTextureWithDescriptor:", "nextDrawable", "texture", "commandBuffer",
+            "renderPassDescriptor", "setTexture:", "setLoadAction:", "setStoreAction:",
+            "renderCommandEncoderWithDescriptor:", "setRenderPipelineState:", "setFragmentTexture:atIndex:",
+            "setVertexBytes:length:atIndex:", "setFragmentBytes:length:atIndex:",
+            "drawPrimitives:vertexStart:vertexCount:instanceCount:", "endEncoding",
+            "presentDrawable:afterMinimumDuration:", "commit", "waitUntilCompleted", "status",
+        ]
+        macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore"] }
+    }
+}

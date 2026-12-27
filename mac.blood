@@ -1,0 +1,120 @@
+/// The whole border with macOS outside Metal. These are declarations: each line names a system function
+/// or an Objective-C message and its types, and Blood makes the call. Nothing here decides anything.
+namespace bloodkit
+
+/// A pointer macOS gave us. Only this package can hold one, and none can be made from a number.
+@derive(Copy)
+@repr(transparent)
+pub struct Obj { priv raw: u64 }
+
+/// Why the app could not start.
+pub struct Broken { pub why: str }
+
+pub extern service Mac {
+    @objc_class("NSApplication") fn app_class() -> objc.ObjcClass
+    @objc_class("NSWindow") fn window_class() -> objc.ObjcClass
+    @objc_class("NSString") fn string_class() -> objc.ObjcClass
+    @objc_class("NSDate") fn date_class() -> objc.ObjcClass
+    @objc_class("NSEvent") fn event_class() -> objc.ObjcClass
+    @objc_class("NSMenu") fn menu_class() -> objc.ObjcClass
+    @objc_class("NSMenuItem") fn item_class() -> objc.ObjcClass
+
+    fn retain(o: Obj) -> Obj = "objc_retain"
+    fn release(o: Obj) = "objc_release"
+    fn selector(name: std.ffi.CStr) -> objc.ObjcSel = "sel_registerName"
+    @objc("alloc") fn alloc(c: objc.ObjcClass) -> Obj
+    @objc("new") fn make(c: objc.ObjcClass) -> Obj
+    @objc("stringWithUTF8String:") fn string(c: objc.ObjcClass, s: std.ffi.CStr) -> Obj
+    @objc("UTF8String") fn utf8(s: Obj) -> std.ffi.CStr
+    @objc("dateWithTimeIntervalSinceNow:") fn date_in(c: objc.ObjcClass, seconds: f64) -> Obj
+
+    @objc("sharedApplication") fn shared(c: objc.ObjcClass) -> Obj
+    @objc("setActivationPolicy:") fn set_policy(app: Obj, policy: i64) -> bool
+    @objc("finishLaunching") fn finish_launching(app: Obj)
+    @objc("activateIgnoringOtherApps:") fn activate(app: Obj, yes: bool)
+    @objc("isHidden") fn hidden(app: Obj) -> bool
+    @objc("setMainMenu:") fn set_menu(app: Obj, menu: Obj)
+    @objc("addItem:") fn add_item(menu: Obj, item: Obj)
+    @objc("setSubmenu:") fn set_submenu(item: Obj, menu: Obj)
+    @objc("initWithTitle:action:keyEquivalent:") fn init_item(item: Obj, title: Obj, action: objc.ObjcSel, key: Obj) -> Obj
+
+    @objc("initWithContentRect:styleMask:backing:defer:")
+    fn init_window(w: Obj, move at: objc.CgRect, style: u64, backing: u64, lazy: bool) -> Obj
+    @objc("setTitle:") fn set_title(w: Obj, s: Obj)
+    @objc("setTitlebarAppearsTransparent:") fn set_clear_titlebar(w: Obj, yes: bool)
+    @objc("setTitleVisibility:") fn set_title_visibility(w: Obj, v: i64)
+    @objc("setReleasedWhenClosed:") fn set_released_when_closed(w: Obj, yes: bool)
+    @objc("setContentMinSize:") fn set_min_size(w: Obj, move s: objc.CgSize)
+    @objc("center") fn center(w: Obj)
+    @objc("makeKeyAndOrderFront:") fn show(w: Obj, sender: Option<Obj>)
+    @objc("contentView") fn content(w: Obj) -> Obj
+    @objc("setWantsLayer:") fn set_wants_layer(view: Obj, yes: bool)
+    @objc("setLayer:") fn set_layer(view: Obj, layer: Obj)
+    @objc("frame") fn frame(view: Obj) -> objc.CgRect
+    @objc("backingScaleFactor") fn scale(w: Obj) -> f64
+    @objc("windowNumber") fn number(w: Obj) -> i64
+    @objc("isVisible") fn visible(w: Obj) -> bool
+    @objc("isMiniaturized") fn miniaturized(w: Obj) -> bool
+    @objc("occlusionState") fn occlusion(w: Obj) -> u64
+    @objc("mouseLocationOutsideOfEventStream") fn mouse(w: Obj) -> objc.CgPoint
+    @objc("pressedMouseButtons") fn buttons(c: objc.ObjcClass) -> u64
+
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:")
+    fn next_event(app: Obj, mask: u64, until: Option<Obj>, mode: Obj, take: bool) -> Option<Obj>
+    @objc("sendEvent:") fn send_event(app: Obj, e: Obj)
+    @objc("type") fn event_type(e: Obj) -> u64
+    @objc("keyCode") fn key(e: Obj) -> u16
+    @objc("modifierFlags") fn modifiers(e: Obj) -> u64
+}
+
+/// The same for Metal.
+pub extern service Metal {
+    fn device() -> Option<Obj> = "MTLCreateSystemDefaultDevice"
+    @objc_class("CAMetalLayer") fn layer_class() -> objc.ObjcClass
+    @objc_class("MTLRenderPassDescriptor") fn pass_class() -> objc.ObjcClass
+    @objc_class("MTLRenderPipelineDescriptor") fn pipeline_class() -> objc.ObjcClass
+    @objc_class("MTLTextureDescriptor") fn texture_class() -> objc.ObjcClass
+
+    @objc("setDevice:") fn set_device(layer: Obj, device: Obj)
+    @objc("setPixelFormat:") fn set_format(o: Obj, format: u64)
+    @objc("setDrawableSize:") fn set_drawable_size(layer: Obj, move s: objc.CgSize)
+    @objc("setContentsScale:") fn set_scale(layer: Obj, s: f64)
+    @objc("nextDrawable") fn drawable(layer: Obj) -> Option<Obj>
+    @objc("texture") fn texture(drawable: Obj) -> Obj
+
+    @objc("newCommandQueue") fn queue(device: Obj) -> Obj
+    @objc("newLibraryWithSource:options:error:")
+    fn library(device: Obj, source: Obj, options: Option<Obj>, mut error: Option<Obj>) -> Option<Obj>
+    @objc("localizedDescription") fn describe(error: Obj) -> Obj
+    @objc("newFunctionWithName:") fn function(library: Obj, name: Obj) -> Option<Obj>
+    @objc("setVertexFunction:") fn set_vertex(p: Obj, f: Obj)
+    @objc("setFragmentFunction:") fn set_fragment(p: Obj, f: Obj)
+    @objc("colorAttachments") fn colors(o: Obj) -> Obj
+    @objc("objectAtIndexedSubscript:") fn at(array: Obj, i: u64) -> Obj
+    @objc("newRenderPipelineStateWithDescriptor:error:")
+    fn pipeline(device: Obj, p: Obj, mut error: Option<Obj>) -> Option<Obj>
+
+    @objc("texture2DDescriptorWithPixelFormat:width:height:mipmapped:")
+    fn describe_texture(c: objc.ObjcClass, format: u64, w: u64, h: u64, mips: bool) -> Obj
+    @objc("setUsage:") fn set_usage(d: Obj, usage: u64)
+    @objc("setStorageMode:") fn set_storage(d: Obj, mode: u64)
+    @objc("newTextureWithDescriptor:") fn new_texture(device: Obj, d: Obj) -> Option<Obj>
+
+    @objc("commandBuffer") fn commands(queue: Obj) -> Obj
+    @objc("renderPassDescriptor") fn new_pass(c: objc.ObjcClass) -> Obj
+    @objc("setTexture:") fn set_target(color: Obj, texture: Obj)
+    @objc("setLoadAction:") fn set_load(color: Obj, action: u64)
+    @objc("setStoreAction:") fn set_store(color: Obj, action: u64)
+    @objc("renderCommandEncoderWithDescriptor:") fn encoder(commands: Obj, pass: Obj) -> Obj
+    @objc("setRenderPipelineState:") fn use_pipeline(e: Obj, p: Obj)
+    @objc("setFragmentTexture:atIndex:") fn fragment_texture(e: Obj, t: Obj, i: u64)
+    @objc("setVertexBytes:length:atIndex:") fn vertex_frame(e: Obj, f: Frame, bytes: u64, i: u64)
+    @objc("setFragmentBytes:length:atIndex:") fn fragment_frame(e: Obj, f: Frame, bytes: u64, i: u64)
+    @objc("drawPrimitives:vertexStart:vertexCount:instanceCount:")
+    fn draw(e: Obj, shape: u64, start: u64, count: u64, instances: u64)
+    @objc("endEncoding") fn end(e: Obj)
+    @objc("presentDrawable:afterMinimumDuration:") fn present(commands: Obj, drawable: Obj, seconds: f64)
+    @objc("commit") fn commit(commands: Obj)
+    @objc("waitUntilCompleted") fn wait(commands: Obj)
+    @objc("status") fn status(commands: Obj) -> u64
+}

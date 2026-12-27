@@ -1,0 +1,127 @@
+/// The app: one window, one loop.
+namespace bloodkit
+
+const TITLED_CLOSABLE_MINI_RESIZABLE_FULL: u64 = 32783
+const BUFFERED: u64 = 2
+const ANY_EVENT: u64 = std.u64.MAX
+const KEY_DOWN: u64 = 10
+const COMMAND_KEY: u64 = 1048576
+const ESCAPE: u16 = 53
+const ON_SCREEN: u64 = 2
+
+pub fn main() -> u8 {
+    provide { Mac, Metal, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+        run() catch {
+            Broken { why } => {
+                std.sys.Stdio.eprintln("bloodkit: $why")
+                1
+            }
+        }
+    }
+}
+
+/// `--seconds N` closes the app after N seconds and says how it went.
+fn time_limit() -> Option<u64> needs { std.sys.Env } fails { Broken } {
+    let args = std.os.args()
+    if args.len() == 0 { return .None }
+    if args.len() != 2 || args[0] != "--seconds" { fail Broken { why: "usage: bloodkit [--seconds N]" } }
+    let n = std.num.parse_u64(args[1]) catch { _ => fail Broken { why: "--seconds takes a whole number" } }
+    .Some(n)
+}
+
+/// Command-Q comes from the menu, so there is a menu.
+fn add_menu(app: Obj) needs { Mac } fails { Broken } {
+    let bar = Mac.make(Mac.menu_class())
+    let holder = Mac.make(Mac.item_class())
+    let menu = Mac.make(Mac.menu_class())
+    let quit = Mac.init_item(Mac.alloc(Mac.item_class()), text("Quit BloodKit")?, Mac.selector(c"terminate:"), text("q")?)
+    Mac.add_item(menu, quit)
+    Mac.set_submenu(holder, menu)
+    Mac.add_item(bar, holder)
+    Mac.set_menu(app, bar)
+}
+
+fn open_window(layer: Obj) -> Obj needs { Mac } fails { Broken } {
+    let at = objc.CgRect.new(0.0, 0.0, 1100.0, 720.0)
+    let window = Mac.init_window(Mac.alloc(Mac.window_class()), at, TITLED_CLOSABLE_MINI_RESIZABLE_FULL, BUFFERED, false)
+    Mac.set_released_when_closed(window, false)
+    Mac.set_title(window, text("BloodKit")?)
+    Mac.set_clear_titlebar(window, true)
+    Mac.set_title_visibility(window, 1)
+    Mac.set_min_size(window, objc.CgSize.new(480.0, 360.0))
+    let view = Mac.content(window)
+    Mac.set_layer(view, layer)
+    Mac.set_wants_layer(view, true)
+    Mac.center(window)
+    Mac.show(window, .None)
+    window
+}
+
+/// Hands waiting events to AppKit, waiting up to `patience` seconds for the first. False on Escape.
+fn pump(app: Obj, patience: f64) -> bool needs { Mac } fails { Broken } {
+    let mode = text("kCFRunLoopDefaultMode")?
+    let until: Option<Obj> = if patience > 0.0 { .Some(Mac.date_in(Mac.date_class(), patience)) } else { .None }
+    while Mac.next_event(app, ANY_EVENT, until, mode, true) is .Some(e) {
+        until = .None
+        // A key the window has no use for would beep, so only Command keys go on to the menu.
+        if Mac.event_type(e) == KEY_DOWN && Mac.modifiers(e) & COMMAND_KEY == 0 {
+            if Mac.key(e) == ESCAPE { return false }
+        } else {
+            Mac.send_event(app, e)
+        }
+    }
+    true
+}
+
+fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
+
+fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
+    let limit = time_limit()?
+    let app = Mac.shared(Mac.app_class())
+    let _ = Mac.set_policy(app, 0)
+    let gpu = objc.with_autorelease_pool() { Gpu.open()? }
+    let window = objc.with_autorelease_pool() {
+        add_menu(app)?
+        Mac.finish_launching(app)
+        let w = open_window(gpu.layer)?
+        Mac.activate(app, true)
+        w
+    }
+    if limit is .Some(_) { std.sys.Stdio.eprintln("window ${Mac.number(window)}") }
+
+    let start = std.perf.now_ns()
+    let frames: u64 = 0
+    let open = true
+    while open {
+        objc.with_autorelease_pool() {
+            let seen = Mac.occlusion(window) & ON_SCREEN != 0
+            open = pump(app, if seen { 0.0 } else { 0.25 })?
+            let away = Mac.miniaturized(window) || Mac.hidden(app)
+            if !Mac.visible(window) && !away { open = false }
+            if limit is .Some(n) && seconds_since(start) >= n.to_f64() { open = false }
+            if open && seen {
+                let size = Mac.frame(Mac.content(window)).size
+                let scale = Mac.scale(window)
+                gpu.resize((size.width * scale).to_u64(), (size.height * scale).to_u64(), scale)?
+                let mouse = Mac.mouse(window)
+                let frame = Frame {
+                    width: size.width.to_f32()
+                    height: size.height.to_f32()
+                    cursor_x: mouse.x.to_f32()
+                    cursor_y: (size.height - mouse.y).to_f32()
+                    time: seconds_since(start).to_f32()
+                    pull: 1.0
+                    scale: scale.to_f32()
+                }
+                if gpu.draw(frame) { frames += 1 }
+            }
+        }
+    }
+    gpu.finish_all()
+    if limit is .Some(_) {
+        let took = seconds_since(start)
+        let rate = std.text.fmt_f64_fixed(frames.to_f64() / took, 1)
+        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors")
+    }
+    0
+}

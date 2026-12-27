@@ -1,0 +1,152 @@
+/// The renderer: which passes there are, in what order, and what each one reads and writes.
+namespace bloodkit
+
+pub const TARGET_FPS: f64 = 60.0
+
+// Values from Metal's headers.
+const FORMAT_SCREEN: u64 = 81 // BGRA8Unorm_sRGB
+const FORMAT_LIGHT: u64 = 115 // RGBA16Float
+const USAGE_TARGET: u64 = 5 // ShaderRead | RenderTarget
+const STORAGE_PRIVATE: u64 = 2
+const SHAPE_TRIANGLE: u64 = 3
+const STATUS_ERROR: u64 = 5
+
+/// Frames the CPU may be ahead of the GPU.
+const IN_FLIGHT: u64 = 3
+
+pub struct Gpu {
+    device: Obj
+    queue: Obj
+    layer: Obj
+    sky: Obj
+    finish: Obj
+    /// Set by the first `resize`.
+    scene: Option<Obj> = .None
+    width: u64 = 0
+    height: u64 = 0
+    slots: Vec<Option<Obj>>
+    turn: u64 = 0
+    pub errors: u64 = 0
+}
+
+fn text(s: str) -> Obj needs { Mac } fails { Broken } {
+    provide { std.mem.Arena } {
+        let c = std.ffi.CStr.from_str(s) catch { std.Malformed { .. } => fail Broken { why: "NUL in text" } }
+        Mac.string(Mac.string_class(), c)
+    }
+}
+
+fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
+    let .Some(e) = error else { return "Metal gave no reason" }
+    Mac.utf8(Metal.describe(e)).to_str() ?? "Metal's reason is not UTF-8"
+}
+
+fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64) -> Obj needs { Mac, Metal } fails { Broken } {
+    let .Some(v) = Metal.function(library, text(vert)?) else { fail Broken { why: "no shader $vert" } }
+    let .Some(f) = Metal.function(library, text(frag)?) else { fail Broken { why: "no shader $frag" } }
+    let p = Mac.make(Metal.pipeline_class())
+    Metal.set_vertex(p, v)
+    Metal.set_fragment(p, f)
+    Metal.set_format(Metal.at(Metal.colors(p), 0), format)
+    let error: Option<Obj> = .None
+    let made = Metal.pipeline(device, p, mut error)
+    Mac.release(p)
+    Mac.release(v)
+    Mac.release(f)
+    let .Some(state) = made else { fail Broken { why: reason(error) } }
+    state
+}
+
+pub fn Gpu.open() -> Gpu needs { Mac, Metal } fails { Broken } {
+    let .Some(device) = Metal.device() else { fail Broken { why: "this Mac has no Metal device" } }
+    let layer = Mac.make(Metal.layer_class())
+    Metal.set_device(layer, device)
+    Metal.set_format(layer, FORMAT_SCREEN)
+    let error: Option<Obj> = .None
+    let .Some(library) = Metal.library(device, text(SHADERS)?, .None, mut error) else { fail Broken { why: reason(error) } }
+    Gpu {
+        device
+        queue: Metal.queue(device)
+        layer
+        sky: pipeline(device, library, "full_vertex", "sky_fragment", FORMAT_LIGHT)?
+        finish: pipeline(device, library, "full_vertex", "finish_fragment", FORMAT_SCREEN)?
+        slots: Vec.filled(IN_FLIGHT, .None)
+    }
+}
+
+fn target(device: Obj, w: u64, h: u64) -> Obj needs { Metal } fails { Broken } {
+    let d = Metal.describe_texture(Metal.texture_class(), FORMAT_LIGHT, w, h, false)
+    Metal.set_usage(d, USAGE_TARGET)
+    Metal.set_storage(d, STORAGE_PRIVATE)
+    let .Some(t) = Metal.new_texture(device, d) else { fail Broken { why: "no room for a $w x $h texture" } }
+    t
+}
+
+fn drop_texture(t: Option<Obj>) needs { Mac } {
+    if t is .Some(old) { Mac.release(old) }
+}
+
+/// Makes the textures the size of the window, in pixels. Command buffers keep what they still use.
+pub fn Gpu.resize(mut g: Gpu, w: u64, h: u64, scale: f64) needs { Mac, Metal } fails { Broken } {
+    if g.width == w && g.height == h { return }
+    Metal.set_scale(g.layer, scale)
+    Metal.set_drawable_size(g.layer, objc.CgSize.new(w.to_f64(), h.to_f64()))
+    drop_texture(g.scene)
+    g.scene = .Some(target(g.device, w, h)?)
+    g.width = w
+    g.height = h
+}
+
+/// Starts a pass over all of `onto`. Every pass writes each pixel, so nothing is loaded or cleared.
+fn pass(commands: Obj, onto: Obj) -> Obj needs { Metal } {
+    let p = Metal.new_pass(Metal.pass_class())
+    let color = Metal.at(Metal.colors(p), 0)
+    Metal.set_target(color, onto)
+    Metal.set_load(color, 0)
+    Metal.set_store(color, 1)
+    Metal.encoder(commands, p)
+}
+
+fn fill(e: Obj, state: Obj, f: Frame) needs { Metal } {
+    Metal.use_pipeline(e, state)
+    Metal.fragment_frame(e, f, std.mem.size_of<Frame>(), 0)
+    Metal.draw(e, SHAPE_TRIANGLE, 0, 3, 1)
+}
+
+/// Waits until the GPU is done with this turn's slot, and counts a frame it could not finish.
+fn settle(mut g: Gpu, slot: u64) needs { Mac, Metal } {
+    let .Some(old) = g.slots[slot] else { return }
+    Metal.wait(old)
+    if Metal.status(old) == STATUS_ERROR { g.errors += 1 }
+    Mac.release(old)
+    g.slots[slot] = .None
+}
+
+/// Draws one frame. False when the window has no drawable to give.
+pub fn Gpu.draw(mut g: Gpu, f: Frame) -> bool needs { Mac, Metal } {
+    let .Some(scene) = g.scene else { return false }
+    let slot = g.turn % IN_FLIGHT
+    settle(mut g, slot)
+    let .Some(drawable) = Metal.drawable(g.layer) else { return false }
+    let commands = Mac.retain(Metal.commands(g.queue))
+
+    let light = pass(commands, scene)
+    fill(light, g.sky, f)
+    Metal.end(light)
+
+    let screen = pass(commands, Metal.texture(drawable))
+    Metal.fragment_texture(screen, scene, 0)
+    fill(screen, g.finish, f)
+    Metal.end(screen)
+
+    Metal.present(commands, drawable, 1.0 / TARGET_FPS)
+    Metal.commit(commands)
+    g.slots[slot] = .Some(commands)
+    g.turn += 1
+    true
+}
+
+/// Lets the GPU finish everything it was given.
+pub fn Gpu.finish_all(mut g: Gpu) needs { Mac, Metal } {
+    for slot in 0..IN_FLIGHT { settle(mut g, slot) }
+}

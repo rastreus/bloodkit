@@ -47,6 +47,7 @@ pub struct Gpu {
     queue: Obj
     pass: RenderPass
     layer: Obj
+    display_link: bool = false
     library: Obj
     scene: Obj
     shrink: Obj
@@ -109,8 +110,13 @@ fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend:
 }
 
 pub fn Gpu.open(scene_source: str) -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
-    let .Some(device) = Metal.device() else { fail Broken { why: "this Mac has no Metal device" } }
-    let layer = Mac.make(Metal.layer_class())
+    open_layer(scene_source, Mac.make(Metal.layer_class()))?
+}
+
+/// Takes ownership of a layer created by the platform host.
+fn open_layer(scene_source: str, layer: Obj) -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
+    errdefer Mac.release(layer)
+    let .Some(device) = Metal.device() else { fail Broken { why: "no Metal device" } }
     Metal.set_device(layer, device)
     Metal.set_format(layer, FORMAT_SCREEN)
     let error: Option<Obj> = .None
@@ -294,7 +300,11 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) 
     }
     Metal.end(screen)
 
-    if given is .Some(drawable) { Metal.present(commands, drawable, 1.0 / TARGET_FPS) }
+    if given is .Some(drawable) {
+        // MTLSimCommandBuffer lacks afterMinimumDuration:. CADisplayLink already paces UIKit.
+        if g.display_link { Metal.present_now(commands, drawable) }
+        else { Metal.present(commands, drawable, 1.0 / TARGET_FPS) }
+    }
     Metal.commit(commands)
     g.slots[slot].commands = .Some(commands)
     g.turn += 1

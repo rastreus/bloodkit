@@ -1,14 +1,25 @@
-/// BloodKit: a direct-to-Metal macOS demo. There is no C or Objective-C source in this package. Each
+/// BloodKit: direct-to-Metal demos for macOS and iOS Simulator. There is no C or Objective-C source in this package. Each
 /// name under `symbols` is a system function, class or selector that Blood calls itself.
 Package {
     name: "bloodkit"
     version: "0.1.0"
+    unloaded: ["ios"]
     toolchain: "0.0.25"
     entry: "bloodkit.main"
     caps: [.Env, .Stdio]
     deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: [
+            // UIKit scene and display link
+            "bk_start", "bk_connect", "bk_tick", "bk_disconnect", "UIApplicationMain", "NSObject",
+            "UIWindow", "UIViewController", "CADisplayLink", "NSRunLoop", "NSData", "NSThread", "NSConditionLock", "CATransaction",
+            "objc_allocateClassPair", "objc_registerClassPair", "objc_getProtocol", "class_addProtocol",
+            "class_addMethod", "objc_setAssociatedObject", "objc_getAssociatedObject", "initWithWindowScene:",
+            "setRootViewController:", "makeKeyAndVisible", "view", "bounds", "traitCollection", "displayScale", "layer",
+            "addSublayer:", "setFrame:", "displayLinkWithTarget:selector:", "mainRunLoop", "addToRunLoop:forMode:",
+            "setPreferredFramesPerSecond:", "invalidate", "bk_render", "puts", "begin", "setDisableActions:",
+            "detachNewThreadSelector:toTarget:withObject:", "lock", "tryLockWhenCondition:", "lockWhenCondition:",
+            "unlockWithCondition:", "dataWithBytes:length:", "getBytes:length:",
             // Process, window and events
             "NSApplication", "NSWindow", "NSString", "NSDate", "NSMenu", "NSMenuItem",
             "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:", "isHidden",
@@ -38,7 +49,7 @@ Package {
             "setDestinationRGBBlendFactor:", "setDestinationAlphaBlendFactor:",
             "setVertexBytes:length:atIndex:", "setFragmentBytes:length:atIndex:",
             "drawPrimitives:vertexStart:vertexCount:instanceCount:", "endEncoding",
-            "presentDrawable:afterMinimumDuration:", "commit",
+            "presentDrawable:", "presentDrawable:afterMinimumDuration:", "commit",
             "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "waitUntilCompleted", "status",
             "GPUStartTime", "GPUEndTime",
         ]

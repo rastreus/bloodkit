@@ -137,6 +137,7 @@ pub extern service Metal {
     @objc("drawPrimitives:vertexStart:vertexCount:instanceCount:")
     fn draw(e: Obj, shape: u64, start: u64, count: u64, instances: u64)
     @objc("endEncoding") fn end(e: Obj)
+    @objc("presentDrawable:") fn present_now(commands: Obj, drawable: Obj)
     @objc("presentDrawable:afterMinimumDuration:") fn present(commands: Obj, drawable: Obj, seconds: f64)
     @objc("commit") fn commit(commands: Obj)
     @objc("waitUntilCompleted") fn wait(commands: Obj)

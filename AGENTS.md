@@ -29,20 +29,53 @@ Keep the project pin and the `objc` revision in `package.lock` in sync when upgr
 
 ## Where to work
 
-| Root files | Responsibility |
+The foundation lives in `kit/`. It shares the root package and `bloodkit` namespace
+so one manifest controls all native symbols and capabilities. Keep dependencies
+pointing from the demo into `kit/`. The kit must compile with a different consumer.
+
+| Foundation | Responsibility |
 | --- | --- |
-| `main.blood` | Window, input, timing, visibility and frame loop |
-| `swarm.blood`, `swarm_tests.blood` | Particle springs, drag and cursor forces |
-| `hud.blood`, `hud_tests.blood` | Panel layout, formatting, text and layout tests |
-| `type.blood` | CoreText declarations, glyph atlas and text measurement |
-| `mac.blood` | Typed AppKit and Metal declarations |
-| `gpu.blood` | Buffers, textures, pipelines and render passes |
-| `shaders.blood` | Embedded Metal shader source compiled at launch |
+| `kit/window.blood` | Window configuration, events, mouse, resize, visibility and frame callback |
+| `kit/stats.blood` | Half-second CPU and fps readings and frame interval ring |
+| `kit/gpu.blood` | Layer, shared buffers, targets, pipelines, pass encoding and completion |
+| `kit/shaders.blood` | Frame ABI, full-screen triangle, blur, bloom, glass and text shaders |
+| `kit/panel.blood` | Panel geometry, header, divider, rows and quad ABI |
+| `kit/atlas.blood` | CoreText declarations, printable ASCII atlas and pixel-aligned text |
+| `kit/mac.blood` | Native handles and typed AppKit and Metal declarations |
+
+| Demo and tooling | Responsibility |
+| --- | --- |
+| `main.blood` | Entry point, options, demo state, particle upload and draw callback |
+| `aurora.blood` | Sky and particle shaders |
+| `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
+| `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
+| `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
 | `package.blood`, `package.lock` | Entry point, allowed symbols, frameworks and dependency pin |
 | `Info.plist`, `build.sh`, `smoke.sh` | Bundle metadata, local signing and launch check |
 
 The public guide is `README.md`. Its screenshot lives in `docs/screenshot.png`.
 Keep generated files under `build/` and local Blood caches out of commits.
+
+## Use the foundation
+
+1. Follow `main.blood` for service wiring and autorelease pools. Open `Gpu` with
+   Metal source defining `scene_fragment`. The shared prelude supplies `Full`,
+   `Frame`, `hash` and `full_vertex`. The fragment receives `Full` as stage input
+   and a constant `Frame` at buffer 0. Keep scene-specific types and shaders outside
+   `kit/`. Only the particle demo needs the `ParticleUpload` service.
+2. Call `run_window` with a `WindowConfig`, optional time limit in seconds, the
+   mutable renderer and a callback. The callback gets the renderer, stats,
+   frame, mouse state and delta in seconds. Positions are in points from the
+   top left. The harness resizes the targets and atlas before invoking the callback.
+3. Append `Panel.header`, `divider` and `row` to a reusable `Vec<Quad>` in paint
+   order. Offsets are relative to the panel top. `Atlas.width` and `Atlas.set`
+   measure and place text in points. Rebuild cached text when the scale changes.
+   Stay within `QUADS` across all panels. An empty slice skips the HUD.
+4. Return the result of `gpu.draw`. Its callback receives the active scene encoder
+   and a free slot in `0..IN_FLIGHT`. Use that slot for per-frame uploads or pass
+   `{ _encoder, _slot => () }` for a scene without extra draws. The kit ends the
+   encoder, runs post-processing, presents and tracks completion. The window loop
+   drains pending commands on exit. Pair `Gpu.open` with `defer Gpu.close(gpu)`.
 
 ## Preserve the architecture
 
@@ -73,10 +106,11 @@ Run the full sequence on an unlocked desktop. Keep the window visible for 12 sec
 BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
-blood check gpu.blood hud.blood hud_tests.blood mac.blood main.blood shaders.blood swarm.blood swarm_tests.blood type.blood
-blood lint gpu.blood hud.blood hud_tests.blood mac.blood main.blood shaders.blood swarm.blood swarm_tests.blood type.blood
+blood check kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
+build/BloodKit.app/Contents/MacOS/bloodkit --profile
 sh smoke.sh
 git diff --check
 git status --short
@@ -86,6 +120,12 @@ The clean build uses a temporary empty store and disables object caching. Confir
 that tests actually execute and that smoke reports more than 300 frames, zero GPU
 errors and `smoke: ok` after a clean exit. The launch check exercises shader compilation
 and native calls that the unit tests miss. Review the diff and account for every changed file.
+
+The profiler exercises the same scene, particle, blur and HUD passes offscreen.
+It serializes commands for timing and omits AppKit events and presentation. Compare
+interleaved runs on the same machine. Check for zero GPU errors and zero Blood
+heap allocations after warmup. If the desktop is locked, report the smoke result
+separately and leave visible fps unverified.
 
 For visual or input changes, also run `open build/BloodKit.app`. Check cursor attraction,
 press to repel, panel readability, resize, minimize and restore. Quit with Escape or

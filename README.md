@@ -32,7 +32,7 @@ test window visible for 12 seconds.
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 sh build.sh clean
-blood test
+BLOOD_NO_VERDICT_CACHE=1 blood test
 sh smoke.sh
 ```
 
@@ -49,22 +49,58 @@ AppKit provides a window and events. The window's content view hosts a single
 out the HUD. CoreText draws glyphs into an atlas so Metal can render the text alongside
 the rest of the interface. There are no SwiftUI controls or AppKit subviews for the HUD.
 
-Metal compiles the shaders embedded in `shaders.blood` at launch. Each frame, it draws
-the sky and particles into a floating-point texture, then downsamples and blurs it.
+The reusable modules live in [kit/](kit/). [main.blood](main.blood) connects the demo to
+the window loop. [hud.blood](hud.blood) describes the panel using a header, divider and
+rows, then draws the last 57 frame intervals. It reuses the label geometry between
+readings and updates the chart every frame.
+
+At launch, Metal compiles the demo's [aurora and swarm](aurora.blood) together with
+the [shared shaders](kit/shaders.blood). Each frame, it draws the sky and particles
+into a floating-point texture, then downsamples and blurs it.
 The final pass uses that same blur for the aurora's glow and the glass behind the text.
 The panel refracts the scene at its rim while the lettering stays sharp.
+
+## Frame performance
+
+The window targets 60 fps and pauses when occluded. To profile the renderer without
+a visible window, run the built executable directly.
+
+```sh
+build/BloodKit.app/Contents/MacOS/bloodkit --profile
+```
+
+The profiler runs the demo at a fixed 1/60 s step with 20,000 particles, a centered
+cursor and a 2200 × 1440 offscreen target. It warms up for 60 frames, then measures
+600 frames, waiting for each submission to finish. CPU time is elapsed time outside
+explicit waits. GPU time comes from completed Metal command buffers. The total
+includes synchronization. Use a visible window to measure the displayed frame rate.
+
+| Per frame | Baseline (`ee038a4`) | Refactored (`46129e4`) |
+| --- | ---: | ---: |
+| CPU | 0.190 ms | 0.096 ms |
+| GPU | 1.288 ms | 1.291 ms |
+| Total with waits | 1.872 ms | 1.794 ms |
+| Particle upload | 640,000 bytes | 480,000 bytes |
+
+Timings are medians of five interleaved runs per revision on an M3 Max running
+macOS 27.3 with Blood 0.0.25. The baseline adds profiling to the original renderer.
+Keeping spring anchors on the CPU reduced the particle stride from 32 to 24 bytes.
+Both revisions reported zero Blood heap allocations during measurement and zero GPU
+errors. The desktop was locked, so visible frame pacing remains unverified.
 
 ## Size and build time
 
 | Measurement | Result |
 | --- | ---: |
-| Executable inside the app bundle | 252,912 bytes |
-| Clean build | 1.03 s |
-| Rebuild after a one-line edit | 0.64 s |
+| Executable inside the signed app bundle | 269,392 bytes |
+| Clean build | 0.99 s |
+| Rebuild after a one-line edit | 0.58 s |
 
-Measured on an M3 Max running macOS 27.3 with Blood 0.0.25. The clean build used an
-empty Blood store with object caching disabled. The `objc` package was already downloaded
-and the standard library ships precompiled.
+Build times are medians of three wall-clock runs on the same machine, including
+local signing. Each `sh build.sh clean` used an empty Blood store with object caching
+disabled. Incremental builds used a warm default store with a one-line edit to
+`SWIRL` in `swarm.blood` before each `sh build.sh`. The `objc` package was
+already downloaded and the standard library ships precompiled.
 
 ## Credits and origins
 

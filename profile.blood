@@ -4,16 +4,14 @@ namespace bloodkit
 const WARMUP: u64 = 60
 const SAMPLES: u64 = 600
 
-fn measure() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
-    let gpu = Gpu.open()?
+fn measure() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
+    let gpu = Gpu.open(AURORA)?
     gpu.resize(2200, 1440, 2.0)?
     let color = texture(gpu.device, FORMAT_SCREEN, gpu.width, gpu.height, USAGE_TARGET, STORAGE_PRIVATE)?
     defer Mac.release(color)
     gpu.offscreen = .Some(color)
-    let dots = scatter(PARTICLES, 1100.0, 720.0, 7)
-    let well = Well {}
+    let demo = Demo.new(gpu, 7)?
     let stats = Stats.new(PARTICLES, 0)
-    let hud = Hud.new()
     let dt = (1.0 / TARGET_FPS).to_f32()
     let start = std.perf.now_ns()
     let allocs = std.perf.heap_allocs()
@@ -30,14 +28,11 @@ fn measure() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.S
             let now = std.perf.now_ns()
             let waited = gpu.waited
             let time = i.to_f32() * dt
-            well.follow(550.0, 360.0, .Over, dt)
-            step(mut dots, well, 1100.0, 720.0, time, dt)
-            hud.layout(gpu.atlas, stats)
             let frame = Frame {
                 width: 1100.0, height: 720.0, scale: 2.0, time
-                cursor_x: well.x, cursor_y: well.y, pull: well.pull
+                cursor_x: 550.0, cursor_y: 360.0, pull: 0.0
             }
-            if !gpu.draw(frame, dots, hud.quads) { fail Broken { why: "no offscreen target" } }
+            if !demo.render(mut gpu, stats, frame, .Over, dt) { fail Broken { why: "no offscreen target" } }
             // Serialize submissions so command buffer intervals cannot overlap.
             let submitted = std.perf.now_ns()
             gpu.finish_all()

@@ -118,3 +118,9 @@ test "row placement follows the panel origin and padding" {
     assert out[2].x == 19.0 && out[3].x == 170.0
     assert out[2].y == 111.0 && out[3].y == 111.0
 }
+
+test "Metal records have matching byte strides" {
+    assert std.mem.size_of<Frame>() == 32
+    assert std.mem.size_of<Quad>() == 64
+    assert std.mem.size_of<Particle>() == 32
+}

@@ -27,7 +27,6 @@ const IN_FLIGHT: u64 = 3
 @derive(Copy)
 struct Slot {
     commands: Option<Obj> = .None
-    dots: Obj
     quads: Obj
 }
 
@@ -47,8 +46,8 @@ pub struct Gpu {
     device: Obj
     queue: Obj
     layer: Obj
-    sky: Obj
-    swarm: Obj
+    library: Obj
+    scene: Obj
     shrink: Obj
     blur_x: Obj
     blur_y: Obj
@@ -108,17 +107,17 @@ fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend:
     state
 }
 
-pub fn Gpu.open() -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
+pub fn Gpu.open(scene_source: str) -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
     let .Some(device) = Metal.device() else { fail Broken { why: "this Mac has no Metal device" } }
     let layer = Mac.make(Metal.layer_class())
     Metal.set_device(layer, device)
     Metal.set_format(layer, FORMAT_SCREEN)
     let error: Option<Obj> = .None
-    let .Some(library) = Metal.library(device, text(SHADERS)?, .None, mut error) else { fail Broken { why: reason(error) } }
+    let source = "$SHARED$scene_source$EFFECTS$PANEL_SHADERS"
+    let .Some(library) = Metal.library(device, text(source)?, .None, mut error) else { fail Broken { why: reason(error) } }
     let slots: Vec<Slot> = []
     for _ in 0..IN_FLIGHT {
         slots.push(Slot {
-            dots: buffer(device, PARTICLES * std.mem.size_of<Particle>())?
             quads: buffer(device, QUADS * std.mem.size_of<Quad>())?
         })
     }
@@ -128,8 +127,8 @@ pub fn Gpu.open() -> Gpu needs { Mac, Metal, CoreText } fails { Broken } {
         device
         queue: Metal.queue(device)
         layer
-        sky: pipeline(device, library, "full_vertex", "sky_fragment", FORMAT_LIGHT, .Replace)?
-        swarm: pipeline(device, library, "swarm_vertex", "swarm_fragment", FORMAT_LIGHT, .Add)?
+        library
+        scene: pipeline(device, library, "full_vertex", "scene_fragment", FORMAT_LIGHT, .Replace)?
         shrink: pipeline(device, library, "full_vertex", "shrink_fragment", FORMAT_LIGHT, .Replace)?
         blur_x: pipeline(device, library, "full_vertex", "blur_x_fragment", FORMAT_LIGHT, .Replace)?
         blur_y: pipeline(device, library, "full_vertex", "blur_y_fragment", FORMAT_LIGHT, .Replace)?
@@ -228,8 +227,9 @@ fn settle(mut g: Gpu, slot: u64) needs { Mac, Metal } {
     g.slots[slot].commands = .None
 }
 
-/// Draws one frame. False when the window has no drawable to give.
-pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle], quads: [Quad]) -> bool needs { Mac, Metal } {
+/// Draw the full-screen scene, call overlay with the active encoder and a safe buffer slot,
+/// then composite bloom and the HUD. Returns false if no drawable is available.
+pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) -> bool needs { Mac, Metal } {
     let .Some(to) = g.targets else { return false }
     let slot = g.turn % IN_FLIGHT
     let asked = std.perf.now_ns()
@@ -239,20 +239,14 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle], quads: [Quad]) -> bool n
     let output = if given is .Some(drawable) { Metal.texture(drawable) }
                  else if g.offscreen is .Some(color) { color }
                  else { return false }
-    let shared = g.slots[slot].dots
-    let count = std.num.min(dots.len(), PARTICLES)
-    let _ = Metal.copy_particles(Metal.contents(shared), dots, count * std.mem.size_of<Particle>())
     let panel = g.slots[slot].quads
     let parts = std.num.min(quads.len(), QUADS)
     let _ = Metal.copy_quads(Metal.contents(panel), quads, parts * std.mem.size_of<Quad>())
     let commands = Mac.retain(Metal.commands(g.queue))
 
     let light = pass(commands, to.scene)
-    fill(light, g.sky, f)
-    Metal.use_pipeline(light, g.swarm)
-    Metal.vertex_frame(light, f, std.mem.size_of<Frame>(), 0)
-    Metal.vertex_buffer(light, shared, 0, 1)
-    Metal.draw(light, SHAPE_STRIP, 0, 4, count)
+    fill(light, g.scene, f)
+    overlay(light, slot)
     Metal.end(light)
 
     copy(commands, g.shrink, to.scene, to.blur, f)

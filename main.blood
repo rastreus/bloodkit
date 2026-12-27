@@ -10,7 +10,7 @@ const ESCAPE: u16 = 53
 const ON_SCREEN: u64 = 2
 
 pub fn main() -> u8 {
-    provide { Mac, Metal, CoreText, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+    provide { Mac, Metal, ParticleUpload, CoreText, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
         run() catch {
             Broken { why } => {
                 std.sys.Stdio.eprintln("bloodkit: $why")
@@ -84,12 +84,12 @@ fn mouse_state(inside: bool) -> Mouse needs { Mac } {
 
 fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
 
-fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
+fn run() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
     let limit = mode()?
     if limit is .Profile { return objc.with_autorelease_pool() { measure()? } }
     let app = Mac.shared(Mac.app_class())
     let _ = Mac.set_policy(app, 0)
-    let gpu = objc.with_autorelease_pool() { Gpu.open()? }
+    let gpu = objc.with_autorelease_pool() { Gpu.open(AURORA)? }
     let window = objc.with_autorelease_pool() {
         add_menu(app)?
         Mac.finish_launching(app)
@@ -101,11 +101,9 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
 
     let start = std.perf.now_ns()
     let frames: u64 = 0
-    let dots = scatter(PARTICLES, 1100.0, 720.0, start)
-    let well = Well {}
+    let demo = Demo.new(gpu, start)?
     let before = start
     let stats = Stats.new(PARTICLES, start)
-    let hud = Hud.new()
     let open = true
     while open {
         objc.with_autorelease_pool() {
@@ -132,20 +130,10 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
                 let x = mouse.x.to_f32()
                 let y = height - mouse.y.to_f32()
                 let inside = x >= 0.0 && y >= 0.0 && x <= width && y <= height
-                well.follow(x, y, mouse_state(inside), dt)
-                step(mut dots, well, width, height, time, dt)
-                hud.layout(gpu.atlas, stats)
-                let frame = Frame {
-                    width
-                    height
-                    cursor_x: well.x
-                    cursor_y: well.y
-                    time
-                    pull: well.pull
-                    scale: scale.to_f32()
-                }
                 let waited = gpu.waited
-                if gpu.draw(frame, dots, hud.quads) {
+                if demo.render(mut gpu, stats, Frame {
+                    width, height, time, scale: scale.to_f32(), cursor_x: x, cursor_y: y, pull: 0.0
+                }, mouse_state(inside), dt) {
                     frames += 1
                     let done = std.perf.now_ns()
                     stats.tick(done, dt * 1000.0, done - now - (gpu.waited - waited))
@@ -160,4 +148,47 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
         std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f32_fixed(stats.cpu_ms, 2)} ms CPU")
     }
     0
+}
+
+/// Blood's FFI requires a concrete element type for the particle upload.
+extern service ParticleUpload {
+    fn copy_particles(to: Obj, @ptr from: [Particle], bytes: u64) -> Obj = "memcpy"
+}
+
+struct Demo {
+    dots: Vec<Particle>
+    well: Well
+    hud: Hud
+    pipeline: Obj
+    buffers: Vec<Obj>
+}
+
+fn Demo.new(gpu: Gpu, seed: u64) -> Demo needs { Mac, Metal } fails { Broken } {
+    let buffers: Vec<Obj> = Vec.with_capacity(IN_FLIGHT)
+    for _ in 0..IN_FLIGHT {
+        buffers.push(buffer(gpu.device, PARTICLES * std.mem.size_of<Particle>())?)
+    }
+    Demo {
+        dots: scatter(PARTICLES, 1100.0, 720.0, seed)
+        well: Well {}
+        hud: Hud.new()
+        pipeline: pipeline(gpu.device, gpu.library, "swarm_vertex", "swarm_fragment", FORMAT_LIGHT, .Add)?
+        buffers
+    }
+}
+
+fn Demo.render(mut d: Demo, mut gpu: Gpu, stats: Stats, input: Frame, mouse: Mouse, dt: f32) -> bool needs { Mac, Metal, ParticleUpload } {
+    d.well.follow(input.cursor_x, input.cursor_y, mouse, dt)
+    let frame = Frame { cursor_x: d.well.x, cursor_y: d.well.y, pull: d.well.pull, ..input }
+    step(mut d.dots, d.well, frame.width, frame.height, frame.time, dt)
+    d.hud.layout(gpu.atlas, stats)
+    gpu.draw(frame, d.hud.quads) { encoder, slot =>
+        let shared = d.buffers[slot]
+        let count = std.num.min(d.dots.len(), PARTICLES)
+        let _ = ParticleUpload.copy_particles(Metal.contents(shared), d.dots, count * std.mem.size_of<Particle>())
+        Metal.use_pipeline(encoder, d.pipeline)
+        Metal.vertex_frame(encoder, frame, std.mem.size_of<Frame>(), 0)
+        Metal.vertex_buffer(encoder, shared, 0, 1)
+        Metal.draw(encoder, SHAPE_STRIP, 0, 4, count)
+    }
 }

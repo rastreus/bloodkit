@@ -1,5 +1,4 @@
-/// The whole border with macOS outside Metal. These are declarations: each line names a system function
-/// or an Objective-C message and its types, and Blood makes the call. Nothing here decides anything.
+/// Native object handles and typed AppKit and Metal declarations.
 namespace bloodkit
 
 /// A pointer macOS gave us. Only this package can hold one, and none can be made from a number.
@@ -119,8 +118,6 @@ pub extern service Metal {
 
     @objc("newBufferWithLength:options:") fn new_buffer(device: Obj, bytes: u64, options: u64) -> Option<Obj>
     @objc("contents") fn contents(buffer: Obj) -> Obj
-    fn copy_particles(to: Obj, @ptr from: [Particle], bytes: u64) -> Obj = "memcpy"
-
     fn copy_quads(to: Obj, @ptr from: [Quad], bytes: u64) -> Obj = "memcpy"
     @objc("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
     fn write_texture(t: Obj, move at: Region, level: u64, pixels: Obj, row: u64)

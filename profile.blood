@@ -56,5 +56,37 @@ fn measure() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.Autoreleas
         std.sys.Stdio.eprintln("GPU timing unavailable (${gpu.samples}/$SAMPLES samples)")
     }
     std.sys.Stdio.eprintln("${gpu.errors} GPU errors")
-    if gpu.errors == 0 { 0 } else { 1 }
+    let pictures = measure_picture()?
+    if gpu.errors == 0 && pictures { 0 } else { 1 }
+}
+
+/// A finished 400 by 240 picture at three pixels to one, through a layer that is in no window.
+fn measure_picture() -> bool needs { Mac, Metal, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
+    let p = Picture.open(Mac.make(Metal.layer_class()), 400, 240, 52)?
+    defer Picture.close(p)
+    p.resize(3)
+    let bits: Vec<u8> = Vec.with_capacity(12480)
+    for i in 0..12480u64 { bits.push((i * 37 % 256).to_u8()) }
+    let back = bits.clone()
+    let cpu: u64 = 0
+    let shown: u64 = 0
+    for i in 0..(WARMUP + SAMPLES) {
+        if i == WARMUP {
+            cpu = 0
+            shown = 0
+        }
+        objc.with_autorelease_pool() {
+            bits[i] = (i % 256).to_u8()
+            // Thread time leaves out the waits for the GPU and for a drawable.
+            let before = thread_ns()
+            p.write(bits)
+            if p.show() { shown += 1 }
+            cpu += thread_ns() - before
+        }
+    }
+    p.finish_all()
+    p.read(mut back)
+    let ms = std.text.fmt_f64_fixed(cpu.to_f64() / SAMPLES.to_f64() / 1.0e6, 3)
+    std.sys.Stdio.eprintln("$shown pictures, 1200x720, $ms ms CPU each, ${p.errors} GPU errors")
+    p.errors == 0 && shown == SAMPLES && back == bits
 }

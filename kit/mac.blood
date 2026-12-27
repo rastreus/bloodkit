@@ -121,6 +121,8 @@ pub extern service Metal {
     @objc("newBufferWithLength:options:") fn new_buffer(device: Obj, bytes: u64, options: u64) -> Option<Obj>
     @objc("contents") fn contents(buffer: Obj) -> Obj
     fn copy_quads(to: Obj, @ptr from: [Quad], bytes: u64) -> Obj = "memcpy"
+    fn copy_bytes(to: Obj, @ptr from: [u8], bytes: u64) -> Obj = "memcpy"
+    fn copy_back(@ptr mut to: [u8], from: Obj, bytes: u64) -> Obj = "memcpy"
     @objc("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
     fn write_texture(t: Obj, move at: Region, level: u64, pixels: Obj, row: u64)
 
@@ -136,6 +138,7 @@ pub extern service Metal {
     @objc("setFragmentTexture:atIndex:") fn fragment_texture(e: Obj, t: Obj, i: u64)
     @objc("setVertexBytes:length:atIndex:") fn vertex_frame(e: Obj, f: Frame, bytes: u64, i: u64)
     @objc("setFragmentBytes:length:atIndex:") fn fragment_frame(e: Obj, f: Frame, bytes: u64, i: u64)
+    @objc("setFragmentBytes:length:atIndex:") fn fragment_sheet(e: Obj, s: Sheet, bytes: u64, i: u64)
     @objc("drawPrimitives:vertexStart:vertexCount:instanceCount:")
     fn draw(e: Obj, shape: u64, start: u64, count: u64, instances: u64)
     @objc("endEncoding") fn end(e: Obj)

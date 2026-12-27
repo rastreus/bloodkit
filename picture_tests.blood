@@ -1,0 +1,81 @@
+namespace bloodkit
+
+/// Reads a drawn target back. The renderer itself never needs to.
+priv extern service Readback {
+    @objc("getBytes:bytesPerRow:fromRegion:mipmapLevel:")
+    fn read(t: Obj, @ptr mut pixels: [u32], row: u64, move from: Region, level: u64)
+}
+
+const BLACK: u32 = 0xFF000000
+const PAPER: u32 = 0xFFFFFFFF
+
+/// Every screen pixel of `bits` drawn at `scale` is the one bit it stands for, and nothing else.
+priv fn exact(target: Obj, bits: [u8], width: u64, height: u64, row: u64, scale: u64) -> bool needs { Readback } {
+    let (w, h) = (width * scale, height * scale)
+    let out: Vec<u32> = Vec.with_capacity(w * h)
+    for _ in 0..(w * h) { out.push(0x12345678) }
+    Readback.read(target, mut out, w * 4, Region { width: w, height: h }, 0)
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (x / scale, y / scale)
+            let set = (bits[py * row + px / 8] >> (7 - px % 8).to_u8()) & 1 == 1
+            if out[y * w + x] != if set { PAPER } else { BLACK } { return false }
+        }
+    }
+    true
+}
+
+/// 396 across leaves four bits over, and the row is longer than it needs to be.
+const WIDTH: u64 = 396
+const HEIGHT: u64 = 240
+const ROW: u64 = 52
+const SCALE: u64 = 3
+
+/// Draws more pictures than there are plates. Says how many were exact, the last one drawn twice.
+priv fn exact_pictures(count: u64) -> u64 needs { Mac, Metal, Readback } fails { Broken } {
+    let p = Picture.open(Mac.make(Metal.layer_class()), 396, 240, 52)?
+    defer Picture.close(p)
+    if p.show() { fail Broken { why: "shown without a size" } }
+    p.resize(3)
+    let target = texture(p.device, FORMAT_SCREEN, WIDTH * SCALE, HEIGHT * SCALE, USAGE_TARGET, STORAGE_SHARED)?
+    defer Mac.release(target)
+    let bits: Vec<u8> = []
+    for _ in 0..(ROW * HEIGHT) { bits.push(0) }
+    let kept = bits.clone()
+    let seed: u32 = 7
+    let good: u64 = 0
+    for n in 1..=count {
+        for i in 0..bits.len() {
+            seed = (seed * 1103 + 12345) % 1048576
+            bits[i] = ((seed >> 8) & 255).to_u8()
+        }
+        p.write(bits)
+        p.draw(target, .None)
+        if n == count { p.draw(target, .None) }
+        p.finish_all()
+        p.read(mut kept)
+        if kept == bits && exact(target, bits, WIDTH, HEIGHT, ROW, SCALE) { good += 1 }
+    }
+    if p.errors == 0 { good } else { 0 }
+}
+
+test "pictures reach the target bit for bit, and the last can be drawn again" {
+    let good = provide { Mac, Metal, Readback, objc.Runtime, objc.DarwinAutoreleasePool } {
+        objc.with_autorelease_pool() { exact_pictures(5) catch { Broken { .. } => 0 } }
+    }
+    assert good == 5
+}
+
+/// Whether a picture of this shape can be opened at all.
+priv fn opens(width: u32, height: u32, row: u32) -> bool needs { Mac, Metal } {
+    let p = Picture.open(Mac.make(Metal.layer_class()), width, height, row) catch { Broken { .. } => return false }
+    Picture.close(p)
+    true
+}
+
+test "a picture that does not fit its rows is refused" {
+    let opened = provide { Mac, Metal, objc.Runtime, objc.DarwinAutoreleasePool } {
+        objc.with_autorelease_pool() { (opens(9, 1, 2), opens(9, 1, 1), opens(0, 1, 1), opens(1, 0, 1)) }
+    }
+    assert opened == (true, false, false, false)
+}

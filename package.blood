@@ -52,7 +52,7 @@ Package {
             "setVertexBytes:length:atIndex:", "setFragmentBytes:length:atIndex:",
             "drawPrimitives:vertexStart:vertexCount:instanceCount:", "endEncoding",
             "presentDrawable:", "presentDrawable:afterMinimumDuration:", "commit",
-            "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "waitUntilCompleted", "status",
+            "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "getBytes:bytesPerRow:fromRegion:mipmapLevel:", "waitUntilCompleted", "status",
             "GPUStartTime", "GPUEndTime",
         ]
         macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore", "CoreText", "CoreGraphics"] }

@@ -22,25 +22,24 @@ half-second reading before exit.
 | Plasma | 698 | 58.1 fps | 0.44 ms | 0 | Pass | [plasma.png](plasma.png) |
 | Flow | 713 | 59.4 fps | 0.39 ms | 0 | Pass | [flow.png](flow.png) |
 | Controls | 711 | 59.2 fps | 1.32 ms | 0 | Pass | [controls.png](controls.png) |
-| Arena | 710 | 59.1 fps | 0.34 ms | 0 | Renders, with the defect below | [corner](window-buttons-overlap.png) |
-| Racing | 715 | 59.5 fps | 0.41 ms | 0 | Renders, with the defect below | [corner](window-buttons-overlap.png) |
+| Arena | 710 | 59.1 fps | 0.34 ms | 0 | Rendered with the defect below, since fixed | [Fixed corner](window-buttons-clear.png) |
+| Racing | 715 | 59.5 fps | 0.41 ms | 0 | Rendered with the defect below, since fixed | [Fixed corner](window-buttons-clear.png) |
 
 The pictures are the smoke test's own window captures, scaled from 2x to 1x. The
-corner picture is an unscaled crop.
+corner picture is an unscaled crop from the [recheck](#recheck-at-31590a7) after the fix.
 
-### Window buttons touch the Arena and Racing HUDs
+### Fixed: window buttons touched the Arena and Racing HUDs
 
-![Arena's radar and Racing's lap plate meeting the macOS window buttons](window-buttons-overlap.png)
+**Fixed in `f8c5e95`**, with the picture and runs in the [follow-up](#follow-up-title-bar-insets)
+and [recheck](#recheck-at-31590a7). The original finding, against `80a93ee`:
 
-The close, minimize and zoom buttons meet the top-left instrument. In Racing the
-minimize and zoom buttons cover the top edge of the lap plate by one or two points.
-In Arena the zoom button touches the radar's rim. All readings stay legible.
+The close, minimize and zoom buttons met the top-left instrument. In Racing the
+minimize and zoom buttons covered the top edge of the lap plate by one or two points.
+In Arena the zoom button touched the radar's rim. All readings stayed legible.
 
 The window draws under a transparent title bar, while `examples/arena.blood:7` and
-`examples/racing.blood:7` pass `Insets {}`, so the layout reserves no room for the
-buttons. Offscreen runs have no title bar and could not show this. A top inset is
-the likely fix. It was not part of this pass. The
-[follow-up](#follow-up-title-bar-insets) applies it.
+`examples/racing.blood:7` passed `Insets {}`, so the layout reserved no room for the
+buttons. Offscreen runs have no title bar and could not show this.
 
 ## The main screenshot
 
@@ -123,3 +122,22 @@ Check and lint were clean, all 27 tests executed and passed, and all five exampl
 
 Nobody resized a window or entered full screen. Two new tests cover the inset arithmetic
 for a title bar and for full screen, and both HUDs at the smallest window size.
+
+## Recheck at `31590a7`
+
+A separate pass rebuilt everything clean and repeated the visible runs. The code matches
+`f8c5e95`. The picture above comes from these runs. The radar and the lap plate start
+about 30 points below the window buttons. The desktop was unlocked before and after.
+
+| Surface | Frames | Frame rate | CPU per frame | GPU errors | Verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Arena | 708 | 59.0 fps | 0.26 ms | 0 | Pass, buttons clear |
+| Racing | 708 | 58.9 fps | 0.55 ms | 0 | Pass, buttons clear |
+| BloodKit | 717 | 59.7 fps | 0.65 ms | 0 | Pass |
+
+A new iPhone 17 simulator on iOS 27.3 drew both HUDs in landscape: Arena at 60.00 fps with
+0.0075 ms HUD CPU per frame and Racing at 60.03 fps with 0.0048 ms, both with zero GPU errors.
+Arena's layout matches [the earlier picture](ios-iphone-arena.jpg). No iPad ran in this pass.
+
+Check and lint were clean, all 27 tests executed and passed, and clean builds of the app,
+all five examples and the iOS bundle succeeded. Plasma, Flow and Controls ran offscreen only.

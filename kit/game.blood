@@ -1,0 +1,120 @@
+/// Game overlays share the panel's quad buffer, atlas and instanced draw.
+namespace bloodkit
+
+@derive(Copy)
+pub struct Insets {
+    pub top: f32 = 0.0
+    pub left: f32 = 0.0
+    pub bottom: f32 = 0.0
+    pub right: f32 = 0.0
+}
+
+/// Lay out in local units, then map just this overlay to the safe rectangle.
+/// Leave room for two 160-unit instruments across, even in a narrow window.
+@derive(Copy)
+pub struct GameArea {
+    pub width: f32
+    pub height: f32
+    pub zoom: f32
+    x: f32
+    y: f32
+}
+
+pub fn GameArea.fit(width: f32, height: f32, safe: Insets) -> Option<GameArea> {
+    let w = width - safe.left - safe.right
+    let h = height - safe.top - safe.bottom
+    if w <= 0.0 || h <= 0.0 { return .None }
+    let zoom = std.num.min(1.35, std.num.min(w / 360.0, h / 328.0))
+    .Some(GameArea { x: safe.left, y: safe.top, width: w / zoom, height: h / zoom, zoom })
+}
+
+pub fn GameArea.place(a: GameArea, mut out: Vec<Quad>, first: u64, scale: f32) {
+    for i in first..out.len() {
+        let q = out[i]
+        let x = a.x + q.x * a.zoom
+        let y = a.y + q.y * a.zoom
+        out[i] = Quad {
+            x: if q.kind == LETTER { std.f32.floor(x * scale + 0.5) / scale } else { x }
+            y: if q.kind == LETTER { std.f32.floor(y * scale + 0.5) / scale } else { y }
+            w: q.w * a.zoom, h: q.h * a.zoom, radius: q.radius * a.zoom, ..q
+        }
+    }
+}
+
+pub fn tile(mut out: Vec<Quad>, x: f32, y: f32, w: f32, h: f32, ink: Ink, radius: f32 = 0.0) {
+    out.push(Quad { x, y, w, h, radius, ink, kind: SOLID })
+}
+
+const TRACK: Ink = Ink { r: 0.25, g: 0.38, b: 0.48, a: 0.38 }
+const PLATE: Ink = Ink { r: 0.006, g: 0.012, b: 0.024, a: 0.88 }
+
+/// Ten cells with a continuous partial fill. Supply a fraction for either health or stamina.
+pub fn meter(mut out: Vec<Quad>, x: f32, y: f32, width: f32, height: f32, fraction: f32, ink: Ink) {
+    let pitch = width / 10.0
+    let cell = pitch - std.num.min(2.0, pitch * 0.2)
+    let full = std.f32.clamp(fraction, 0.0, 1.0) * 10.0
+    for i in 0..10u64 {
+        let left = x + i.to_f32() * pitch
+        tile(mut out, left, y, cell, height, TRACK)
+        let fill = std.f32.clamp(full - i.to_f32(), 0.0, 1.0)
+        if fill > 0.0 { tile(mut out, left, y, cell * fill, height, ink) }
+    }
+}
+
+const RADAR: f32 = 3.0
+const RETICLE: f32 = 4.0
+
+/// Normalized, player-relative coordinates, positive y down. Outside the unit disc is out of range.
+@derive(Copy)
+pub struct Contact {
+    pub x: f32
+    pub y: f32
+    pub ink: Ink
+}
+
+/// Sweep angle in radians. Keep the outer ring clear of contacts.
+pub fn radar(mut out: Vec<Quad>, cx: f32, cy: f32, radius: f32, angle: f32, ink: Ink, contacts: [Contact]) {
+    out.push(Quad {
+        x: cx - radius, y: cy - radius, w: radius * 2.0, h: radius * 2.0
+        ink, kind: RADAR, u: angle
+    })
+    let r = radius * 0.056
+    for p in contacts {
+        if p.x * p.x + p.y * p.y > 1.0 { continue }
+        let x = cx + p.x * radius * 0.82
+        let y = cy + p.y * radius * 0.82
+        tile(mut out, x - r, y - r, 2.0 * r, 2.0 * r, p.ink, r)
+    }
+}
+
+/// Recoil opens the sight. A hit lights the four diagonal strokes. Both inputs are fractions.
+pub fn crosshair(mut out: Vec<Quad>, cx: f32, cy: f32, recoil: f32, hit: f32, ink: Ink) {
+    out.push(Quad {
+        x: cx - 36.0, y: cy - 36.0, w: 72.0, h: 72.0, ink, kind: RETICLE
+        u: std.f32.clamp(recoil, 0.0, 1.0), v: std.f32.clamp(hit, 0.0, 1.0)
+    })
+}
+
+@derive(Copy)
+pub struct RaceOrder {
+    pub lap: u8
+    pub laps: u8
+    pub position: u8
+    pub field: u8
+}
+
+/// A 180 by 64 readout. The counters use tabular digits from the shared atlas.
+pub fn RaceOrder.draw(r: RaceOrder, mut out: Vec<Quad>, atlas: Atlas, x: f32, y: f32, accent: Ink) {
+    tile(mut out, x, y, 180.0, 64.0, PLATE, 7.0)
+    tile(mut out, x + 89.0, y + 12.0, 1.0, 40.0, TRACK)
+    atlas.set(mut out, .Strong, "LAP", x + 12.0, y + 20.0, accent)
+    atlas.set(mut out, .Strong, "POS", x + 102.0, y + 20.0, accent)
+    race_count(mut out, atlas, x + 12.0, y + 50.0, r.lap, r.laps)
+    race_count(mut out, atlas, x + 102.0, y + 50.0, r.position, r.field)
+}
+
+fn race_count(mut out: Vec<Quad>, atlas: Atlas, x: f32, y: f32, current: u8, total: u8) {
+    let n = "${std.num.min(current, 99)}"
+    atlas.set(mut out, .Title, n, x, y, WHITE)
+    atlas.set(mut out, .Strong, "/ ${std.num.min(total, 99)}", x + atlas.width(.Title, n) + 5.0, y, SOFT)
+}

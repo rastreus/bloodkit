@@ -124,3 +124,72 @@ test "Metal records have matching byte strides" {
     assert std.mem.size_of<Frame>() == 32
     assert std.mem.size_of<Quad>() == 64
 }
+
+test "a meter clips at zero and full and preserves part of a cell" {
+    let out: Vec<Quad> = Vec.with_capacity(QUADS)
+    meter(mut out, 0.0, 0.0, 120.0, 8.0, -0.1, WHITE)
+    assert out.len() == 10
+    out.clear()
+    meter(mut out, 0.0, 0.0, 120.0, 8.0, 0.25, WHITE)
+    assert out.len() == 13 && out[5].w == 5.0
+    out.clear()
+    meter(mut out, 0.0, 0.0, 120.0, 8.0, 2.0, WHITE)
+    assert out.len() == 20 && out[19].w == 10.0
+}
+
+test "the radar rejects distant contacts and hit intensity and recoil saturate" {
+    let out: Vec<Quad> = []
+    radar(mut out, 64.0, 64.0, 50.0, 0.25, WHITE, [
+        Contact { x: 0.6, y: 0.8, ink: WHITE },
+        Contact { x: -0.8, y: -0.8, ink: WHITE }
+    ])
+    assert out.len() == 2 && out[0].kind == RADAR
+    assert out[1].x > 64.0 && out[1].y > 64.0
+    crosshair(mut out, 40.0, 60.0, -1.0, 2.0, WHITE)
+    assert out[2].kind == RETICLE && out[2].u == 0.0 && out[2].v == 1.0
+}
+
+test "game layout respects asymmetric safe areas and leaves earlier draws alone" {
+    let atlas = plain_atlas()
+    let out: Vec<Quad> = Vec.with_capacity(QUADS)
+    tile(mut out, 0.0, 0.0, 1.0, 1.0, WHITE)
+    let safe = Insets { top: 62.0, left: 60.0, bottom: 32.0, right: 12.0 }
+    assert GameArea.fit(64.0, 400.0, safe) is .None
+    let sizes: Vec<(f32, f32)> = [(402.0, 874.0), (874.0, 402.0), (834.0, 1210.0), (1210.0, 834.0)]
+    for (w, h) in sizes {
+        let .Some(a) = GameArea.fit(w, h, safe) else { assert false; return }
+        out.truncate(1)
+        let order = RaceOrder { lap: 3, laps: 6, position: 11, field: 24 }
+        order.draw(mut out, atlas, a.width - 192.0, 12.0, WHITE)
+        radar(mut out, 68.0, a.height - 68.0, 56.0, 1.0, WHITE, [])
+        a.place(mut out, 1, atlas.scale)
+        assert out[0].x == 0.0 && out[0].w == 1.0
+        assert out.len() < QUADS
+        for i in 1..out.len() {
+            let q = out[i]
+            assert q.x >= safe.left && q.y >= safe.top
+            assert q.x + q.w <= w - safe.right && q.y + q.h <= h - safe.bottom
+        }
+    }
+}
+
+test "both game overlays animate within the safe rectangle without growing the buffer" {
+    let atlas = plain_atlas()
+    let out: Vec<Quad> = Vec.with_capacity(QUADS)
+    let sizes: Vec<(f32, f32)> = [(402.0, 874.0), (874.0, 402.0), (834.0, 1210.0), (1210.0, 834.0)]
+    let before = std.perf.heap_allocs()
+    for (w, h) in sizes {
+        let safe = if w < h { Insets { top: 62.0, bottom: 34.0 } }
+                   else { Insets { left: 62.0, right: 62.0, bottom: 21.0 } }
+        for i in 0..120u64 {
+            let f = Frame { width: w, height: h, time: i.to_f32() * 0.5, scale: 2.0, cursor_x: 0.0, cursor_y: 0.0, pull: 0.0 }
+            instruments(mut out, atlas, f, safe, i % 2 == 0)
+            assert out.len() > 30 && out.len() < QUADS
+            for q in out {
+                assert q.x >= safe.left && q.y >= safe.top
+                assert q.x + q.w <= w - safe.right && q.y + q.h <= h - safe.bottom
+            }
+        }
+    }
+    assert std.perf.heap_allocs() == before
+}

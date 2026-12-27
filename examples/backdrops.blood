@@ -1,0 +1,90 @@
+/// Procedural scenes for the two game overlays. Coordinates keep circles round in either orientation.
+namespace bloodkit
+
+const ARENA: str = r#"
+fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    float t = f.time;
+    float2 p = (in.uv - .5) * f.size / min(f.size.x * 1.24, f.size.y);
+    p += float2(.038 * sin(t * .7), .011 * cos(2. * t));
+    float2 a = abs(p);
+    float3 cyan = float3(.045, .85, 1.1), ember = float3(1.7, .18, .035);
+    // Intersect a ray with the beveled walls, floor or roof of the passage.
+    float r = max(max(a.x, a.y), .69 * (a.x + a.y));
+    float z = .32 / max(r, .001);
+    float2 wall = p * z;
+    float u = min(abs(wall.x), abs(wall.y));
+    float run = z * 2.3 + t * .92;
+    float v = fract(run);
+    float panel = smoothstep(.005, .024, min(v, 1. - v));
+    float facet = step(.15, u);
+    float floorPanel = step(a.x, p.y);
+    float3 base = mix(float3(.011, .022, .037), float3(.036, .078, .106), facet);
+    float seam = abs(fract(u * 18.) - .5);
+    float3 c = base * (.37 + .63 * panel) * (.68 + .32 * smoothstep(.01, .05, seam));
+    float3 neon = p.x < 0. ? cyan : ember;
+    float strip = abs(u - .131);
+    float lamps = smoothstep(.13, .16, v) * (1. - smoothstep(.82, .85, v));
+    c += neon * (.19 * exp(-65. * strip) + 1.4 * step(strip, .003)) * lamps;
+    c += cyan * .28 * step(.225, u) * step(.95, v);
+    c += neon * .6 * step(abs(u - .035), .018) * step(.955, v) * (1. - floorPanel);
+    c += floorPanel * (.11 * neon * exp(-21. * strip) + .03 * cyan * panel);
+    float3 haze = float3(.03, .18, .25) * (1. + .23 * sin(t));
+    c = mix(c, haze, smoothstep(.6, 5., z));
+    // Distant gate and a moving practice target crossing the sight once a second.
+    c += cyan * .32 * exp(-340. * abs(r - .081));
+    float2 target = float2(.145 * sin(M_PI_F * t), .04 * sin(2. * M_PI_F * t));
+    float2 d = p - target - float2(.038 * sin(t * .7), .011 * cos(2. * t));
+    float orb = length(d);
+    c = mix(c, float3(.019, .011, .021), 1. - smoothstep(.025, .027, orb));
+    c += ember * (exp(-200. * abs(orb - .024)) + 2. * exp(-240. * orb));
+    c += ember * .6 * step(abs(d.y), .002) * step(.031, abs(d.x)) * step(abs(d.x), .047);
+    return float4(c, 1.);
+}
+"#
+
+const RACING: str = r#"
+float ridge(float x) {
+    float u = fract(x);
+    return mix(hash(float2(floor(x), 9.)), hash(float2(floor(x) + 1., 9.)), u);
+}
+fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    float t = f.time;
+    float2 p = (in.uv - float2(.5, .47)) * f.size / min(f.size.x * 1.42, f.size.y);
+    float3 rose = float3(1., .055, .13), gold = float3(1.3, .48, .055);
+    float3 c = mix(float3(.017, .009, .094), float3(.53, .065, .19), exp(-abs(p.y) * 5.));
+    float sun = length(p - float2(.085, -.138));
+    c += gold * (.46 * exp(-sun * 8.) + 1.45 * (1. - smoothstep(.102, .104, sun))
+                  * step(.075, fract(p.y * 79.)));
+    c += .7 * step(.998, hash(floor(p * 430.))) * smoothstep(.13, .45, -p.y);
+    for (int i = 0; i < 3; i++) {
+        float x = p.x * (6. + 3. * i) + t * .055 * (i + 1) + i * 19.;
+        float h = (.17 - .046 * i) * (ridge(x) + .19 * ridge(x * 4.) + .05 * ridge(x * 22.));
+        if (-p.y < h) c = mix(float3(.16, .024, .146), float3(.021, .009, .059), i * .5);
+    }
+    if (p.y > 0.) {
+        float z = .16 / p.y;
+        float x = p.x * z - .145 * sin(t * .51) * smoothstep(.24, 2.8, z);
+        float v = z - t * 2.4;
+        float lane = abs(x);
+        float shoulder = abs(lane - .235);
+        float3 road = float3(.023, .018, .045) + .014 * hash(floor(float2(x * 840., v * 100.)));
+        road += rose * .16 * exp(-35. * shoulder);
+        road += .44 * step(abs(lane - .075), .002) * step(.55, fract(v * 2.));
+        road += .65 * step(shoulder, .002);
+        if (lane > .245) road = mix(rose, float3(.46), step(.5, fract(v * 6.)));
+        if (lane > .272) road = float3(.032, .011, .053) + .2 * rose * step(.95, fract(v * 5.));
+        road += gold * .66 * step(abs(lane - .318), .006);
+        c = mix(road, float3(.42, .052, .095), smoothstep(2., 12., z));
+    }
+    // Roadside lights move past the camera in the same depth coordinates as the lane markers.
+    for (int i = 0; i < 9; ++i) {
+        float z = (i + 1. - fract(t * 2.4));
+        float2 q = p * z;
+        float dx = abs(abs(q.x - .145 * sin(t * .51) * smoothstep(.24, 2.8, z)) - .34);
+        if (abs(q.y) < .16 && dx < .005) c *= .18;
+        float lamp = length(float2(dx, q.y + .15));
+        c += gold * (1.6 * exp(-110. * lamp) + .23 * exp(-22. * lamp)) * smoothstep(.1, .5, z);
+    }
+    return float4(c, 1.);
+}
+"#

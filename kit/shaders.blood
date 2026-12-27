@@ -107,10 +107,41 @@ float4 glass(Quad q, float2 p, float2 pixel, constant Frame &f, texture2d<float>
     float shade = .5 * exp(-pow(max(edge(p - float2(0, 10), q.box.zw, q.radius), 0.) / 22, 1.3));
     return float4(c * inside, inside + shade * (1 - inside));
 }
+// Game quads reuse sheet.x/y for animation parameters. Sizes below are local to the quad.
+float4 scope_disc(Quad q, float2 local, float scale) {
+    float radius = q.box.z * .5;
+    float2 p = local / radius;
+    float r = length(p), aa = 1. / (radius * scale);
+    float a = atan2(p.y, p.x);
+    float sweep = fract((q.sheet.x - a) / (2. * M_PI_F));
+    float ticks = step(.86, r) * step(.985, cos(a * 36.));
+    float grid = min(abs(r - .49), min(abs(p.x), abs(p.y)));
+    float line = 1. - smoothstep(.002, .002 + aa, grid);
+    float ring = 1. - smoothstep(.009, .009 + aa, abs(r - .95));
+    float beam = exp(-sweep * 13.) * .36 + .55 * (1. - smoothstep(.001, .005, sweep));
+    float3 c = float3(.004, .018, .033) + q.ink.rgb * (.18 * line + .6 * ring + ticks + beam);
+    float arrow = max(abs(p.x) - .54 * p.y - .093, p.y - .045 - abs(p.x) * .5);
+    c = mix(c, float3(1), 1. - smoothstep(0., aa, arrow));
+    float alpha = (1. - smoothstep(1. - aa, 1., r)) * q.ink.a;
+    return float4(c, 1.) * alpha;
+}
+float4 sight(Quad q, float2 local, float scale) {
+    float unit = q.box.z / 72., aa = 1. / (scale * unit);
+    float2 p = abs(local / unit);
+    float2 d = float2(max(p.x, p.y), min(p.x, p.y));
+    float bar = max(abs(d.x - 13. - q.sheet.x * 9.) - 4., d.y - 1.);
+    float mark = max(abs(d.x - 14.) - 4., abs(d.x - d.y) - 1.8);
+    float cross = min(bar, length(p) - 1.8);
+    float hit = q.sheet.y * saturate(.5 - mark / aa);
+    float3 c = mix(q.ink.rgb * saturate(.5 - cross / aa), float3(1, .22, .055), hit);
+    return float4(c, max(hit, saturate(.5 - (cross - 1.) / aa))) * q.ink.a;
+}
 fragment float4 panel_fragment(Part in [[stage_in]], constant Frame &f [[buffer(0)]], const device Quad *all [[buffer(1)]],
                                texture2d<float> letters [[texture(0)]], texture2d<float> blur [[texture(1)]]) {
     Quad q = all[in.n];
     if (q.kind == 0) return glass(q, in.local, in.at.xy, f, blur);
+    if (q.kind == 3) return scope_disc(q, in.local, f.scale);
+    if (q.kind == 4) return sight(q, in.local, f.scale);
     float cover = q.kind == 1 ? saturate(.5 - edge(in.local, q.box.zw, q.radius) * f.scale)
                               : letters.sample(smooth, in.sheet / float2(letters.get_width(), letters.get_height())).r;
     return float4(q.ink.rgb, 1) * q.ink.a * cover;

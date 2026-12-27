@@ -1,0 +1,93 @@
+/// Two live overlays. The simulator and desktop examples share this entire layout.
+namespace bloodkit
+
+const MINT: Ink = Ink { r: 0.06, g: 1.0, b: 0.74, a: 1.0 }
+const FLARE: Ink = Ink { r: 1.0, g: 0.105, b: 0.045, a: 1.0 }
+const GOLD: Ink = Ink { r: 1.0, g: 0.69, b: 0.045, a: 1.0 }
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+fn instruments(mut out: Vec<Quad>, atlas: Atlas, f: Frame, safe: Insets, racing: bool) {
+    out.clear()
+    let .Some(a) = GameArea.fit(f.width, f.height, safe) else { return }
+    if racing {
+        circuit(mut out, atlas, a, f.time)
+    } else {
+        arena_hud(mut out, atlas, a, f.time)
+        // Anchor the sight to the camera axis even with asymmetric safe insets.
+        let shot = f.time - std.f32.floor(f.time)
+        crosshair(mut out, (f.width * 0.5 - safe.left) / a.zoom, (f.height * 0.5 - safe.top) / a.zoom,
+                  std.f32.max(1.0 - shot * 5.0, 0.0), 1.0 - shot * 2.8, WHITE)
+    }
+    a.place(mut out, 0, atlas.scale)
+}
+
+fn arena_hud(mut out: Vec<Quad>, atlas: Atlas, a: GameArea, t: f32) {
+    let contacts: [Contact; 4] = [
+        Contact { x: 0.58 * std.f32.sin(t), y: -0.54, ink: FLARE },
+        Contact { x: 0.53, y: 0.66 * std.f32.cos(t * 0.68), ink: FLARE },
+        Contact { x: -0.74, y: 0.19, ink: WHITE },
+        Contact { x: -0.25, y: 0.42 * std.f32.sin(t * 0.8) + 0.31, ink: MINT }
+    ]
+    radar(mut out, 67.0, 67.0, 51.0, t * 2.3, MINT, contacts)
+    let x = a.width - 144.0
+    tile(mut out, x, 16.0, 128.0, 61.0, PLATE, 6.0)
+    tile(mut out, x, 16.0, 64.0, 3.0, MINT)
+    tile(mut out, x + 64.0, 16.0, 64.0, 3.0, FLARE)
+    let seconds = 299 - t.to_u64() % 300
+    let clock = "${seconds / 60}:${two(seconds % 60)}"
+    atlas.set(mut out, .Strong, clock, x + 64.0 - atlas.width(.Strong, clock) * 0.5, 38.0, WHITE)
+    atlas.set(mut out, .Title, two((14 + t.to_u64() / 5) % 50), x + 16.0, 66.0, MINT)
+    atlas.set(mut out, .Title, two((9 + t.to_u64() / 7) % 50), x + 80.0, 66.0, FLARE)
+    tile(mut out, x + 63.0, 50.0, 2.0, 14.0, TRACK)
+
+    let y = a.height - 84.0
+    let hp = 0.72 + 0.26 * std.f32.cos(t * 0.54)
+    let stamina = 0.56 + 0.43 * std.f32.sin(t * 1.24)
+    tile(mut out, 16.0, y, 192.0, 68.0, PLATE, 6.0)
+    tile(mut out, 28.0, y + 19.0, 16.0, 5.0, MINT)
+    tile(mut out, 33.5, y + 13.5, 5.0, 16.0, MINT)
+    atlas.set(mut out, .Title, "${(hp * 100.0).to_u64()}", 51.0, y + 30.0, WHITE)
+    atlas.set(mut out, .Strong, "HP", 87.0, y + 29.0, SOFT)
+    atlas.set(mut out, .Strong, "STA ${(stamina * 100.0).to_u64()}", 145.0, y + 29.0, GOLD)
+    meter(mut out, 28.0, y + 38.0, 170.0, 10.0, hp, MINT)
+    meter(mut out, 28.0, y + 52.0, 170.0, 4.0, stamina, GOLD)
+
+    let right = a.width - 120.0
+    tile(mut out, right, y, 104.0, 68.0, PLATE, 6.0)
+    atlas.set(mut out, .Strong, "PULSE  /  01", right + 12.0, y + 22.0, MINT)
+    atlas.set(mut out, .Title, two(30 - t.to_u64() % 30), right + 12.0, y + 54.0, WHITE)
+    atlas.set(mut out, .Strong, "/ 120", right + 54.0, y + 53.0, SOFT)
+}
+
+fn circuit(mut out: Vec<Quad>, atlas: Atlas, a: GameArea, t: f32) {
+    let elapsed = (t * 100.0).to_u64()
+    let lap = elapsed % 1800
+    let place = RaceOrder { lap: (elapsed / 1800 % 3 + 1).to_u8(), laps: 3,
+                            position: (8 - elapsed / 700 % 8).to_u8(), field: 12 }
+    place.draw(mut out, atlas, 16.0, 16.0, GOLD)
+    let x = a.width - 142.0
+    tile(mut out, x, 16.0, 126.0, 64.0, PLATE, 7.0)
+    atlas.set(mut out, .Strong, "LAP TIME", x + 12.0, 36.0, GOLD)
+    atlas.set(mut out, .Title, "0:${two(lap / 100)}.${two(lap % 100)}", x + 12.0, 66.0, WHITE)
+    let progress = lap.to_f32() / 1800.0
+    tile(mut out, 16.0, 87.0, a.width - 32.0, 3.0, TRACK)
+    tile(mut out, 16.0, 87.0, (a.width - 32.0) * progress, 3.0, GOLD)
+
+    let rivals: [Contact; 3] = [
+        Contact { x: 0.21, y: 0.84 * std.f32.sin(t * 0.47), ink: FLARE },
+        Contact { x: -0.26, y: -0.64 * std.f32.cos(t * 0.63), ink: WHITE },
+        Contact { x: 0.09, y: -0.78, ink: GOLD }
+    ]
+    radar(mut out, 66.0, a.height - 66.0, 50.0, t * 1.8, GOLD, rivals)
+    let speed = (221.0 + 48.0 * std.f32.sin(t * 0.9) + 8.0 * std.f32.cos(t * 3.1)).to_u64()
+    let left = a.width - 191.0
+    let y = a.height - 96.0
+    tile(mut out, left, y, 175.0, 80.0, PLATE, 7.0)
+    tile(mut out, left + 12.0, y + 12.0, 34.0, 34.0, GOLD, 4.0)
+    atlas.set(mut out, .Title, "${speed / 45 + 1}", left + 21.0, y + 38.0, PLATE)
+    atlas.set(mut out, .Title, "$speed", left + 58.0, y + 38.0, WHITE)
+    atlas.set(mut out, .Strong, "KM/H", left + 118.0, y + 38.0, SOFT)
+    atlas.set(mut out, .Strong, "BOOST", left + 12.0, y + 66.0, GOLD)
+    meter(mut out, left + 68.0, y + 56.0, 96.0, 10.0, 0.5 + 0.48 * std.f32.cos(t * 0.9), GOLD)
+}

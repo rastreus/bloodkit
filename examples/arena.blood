@@ -1,0 +1,11 @@
+namespace bloodkit.arena
+
+pub fn main() -> u8 {
+    provide { bloodkit.Example } {
+        let out: Vec<bloodkit.Quad> = Vec.with_capacity(bloodkit.QUADS)
+        bloodkit.example("Arena", bloodkit.ARENA) { gpu, _stats, input, _mouse, _dt =>
+            bloodkit.instruments(mut out, gpu.atlas, input, bloodkit.Insets {}, false)
+            gpu.draw(input, out) { _encoder, _slot => () }
+        }
+    }
+}

@@ -47,7 +47,7 @@ fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(
 }
 
 // ---- The swarm: a soft streak for each particle, longer and hotter the faster it goes.
-struct Particle { float2 at; float2 velocity; float2 home; float phase; float size; };
+struct Particle { float2 at; float2 velocity; float phase; float size; };
 struct Dot { float4 at [[position]]; float2 uv; float3 light; };
 vertex Dot swarm_vertex(uint i [[vertex_id]], uint n [[instance_id]],
                         constant Frame &f [[buffer(0)]], const device Particle *all [[buffer(1)]]) {

@@ -2,20 +2,23 @@ namespace bloodkit
 
 const DT: f32 = 0.016666
 
-priv fn one(x: f32, y: f32) -> Vec<Particle> {
-    [Particle { x, y, home_x: 0.5, home_y: 0.5, phase: 0.0, size: 1.0 }]
+priv fn one(x: f32, y: f32) -> Swarm {
+    Swarm {
+        dots: [Particle { x, y, phase: 0.0, size: 1.0 }]
+        anchors: [Anchor { x: 0.5, y: 0.5, sin: 0.0, cos: 1.0 }]
+    }
 }
 
 priv fn gap(p: Particle, x: f32, y: f32) -> f32 { std.f32.hypot(p.x - x, p.y - y) }
 
-priv fn run_for(mut dots: [Particle], w: Well, frames: u64) {
-    for i in 0..frames { step(mut dots, w, 1000.0, 800.0, i.to_f32() * DT, DT) }
+priv fn run_for(mut swarm: Swarm, w: Well, frames: u64) {
+    for i in 0..frames { swarm.step(w, 1000.0, 800.0, i.to_f32() * DT, DT) }
 }
 
 test "a particle goes back to its place" {
-    let dots = one(900.0, 100.0)
-    run_for(mut dots, Well {}, 900)
-    assert gap(dots[0], 500.0, 400.0) < 1.5 * FLOAT
+    let swarm = one(900.0, 100.0)
+    run_for(mut swarm, Well {}, 900)
+    assert gap(swarm.dots[0], 500.0, 400.0) < 1.5 * FLOAT
 }
 
 test "the well draws in and a press throws out" {
@@ -25,23 +28,23 @@ test "the well draws in and a press throws out" {
     run_for(mut still, Well { x: 750.0, y: 400.0 }, 40)
     run_for(mut drawn, Well { x: 750.0, y: 400.0, pull: 1.0 }, 40)
     run_for(mut thrown, Well { x: 750.0, y: 400.0, pull: -1.6 }, 40)
-    assert gap(drawn[0], 750.0, 400.0) < gap(still[0], 750.0, 400.0) - 20.0
-    assert gap(thrown[0], 750.0, 400.0) > gap(still[0], 750.0, 400.0) + 20.0
+    assert gap(drawn.dots[0], 750.0, 400.0) < gap(still.dots[0], 750.0, 400.0) - 20.0
+    assert gap(thrown.dots[0], 750.0, 400.0) > gap(still.dots[0], 750.0, 400.0) + 20.0
 }
 
 test "the well keeps its middle clear" {
-    let dots = scatter(500, 1000.0, 800.0, 7)
-    run_for(mut dots, Well { x: 500.0, y: 400.0, pull: 1.0 }, 600)
+    let swarm = Swarm.scatter(500, 1000.0, 800.0, 7)
+    run_for(mut swarm, Well { x: 500.0, y: 400.0, pull: 1.0 }, 600)
     let inside: u64 = 0
-    for p in dots { if gap(p, 500.0, 400.0) < CORE * 0.5 { inside += 1 } }
+    for p in swarm.dots { if gap(p, 500.0, 400.0) < CORE * 0.5 { inside += 1 } }
     assert inside < 10
 }
 
 test "stalls and a cursor on top of a particle leave numbers finite" {
-    let dots = scatter(200, 1000.0, 800.0, 3)
-    let w = Well { x: dots[0].x, y: dots[0].y, pull: 1.0 }
-    for i in 0..400u64 { step(mut dots, w, 1000.0, 800.0, i.to_f32(), 5.0) }
-    for p in dots {
+    let swarm = Swarm.scatter(200, 1000.0, 800.0, 3)
+    let w = Well { x: swarm.dots[0].x, y: swarm.dots[0].y, pull: 1.0 }
+    for i in 0..400u64 { swarm.step(w, 1000.0, 800.0, i.to_f32(), 5.0) }
+    for p in swarm.dots {
         assert std.f32.is_finite(p.x) && std.f32.is_finite(p.y)
         assert gap(p, 500.0, 400.0) < 3000.0
     }
@@ -54,4 +57,23 @@ test "a cursor that leaves lets go where it left" {
     for _ in 0..240u64 { w.follow(-50.0, 900.0, .Away, DT) }
     assert w.x == 300.0 && w.y == 200.0
     assert w.pull < 0.05
+}
+
+test "only position, velocity, phase and size cross the Metal boundary" {
+    assert std.mem.size_of<Particle>() == 24
+}
+
+test "cached phases preserve the orbit during resize" {
+    let swarm = Swarm.scatter(100, 1100.0, 720.0, 7)
+    let time: f32 = 19.0
+    swarm.step(Well {}, 640.0, 480.0, time, DT)
+    for i in 0..swarm.dots.len() {
+        let p = swarm.dots[i]
+        let home = swarm.anchors[i]
+        let (sin, cos) = std.f32.sin_cos(time * 0.35 + p.phase)
+        let ax = (home.x * 640.0 + FLOAT * cos - home.x * 1100.0) * HOME_SPRING
+        let ay = (home.y * 480.0 + FLOAT * sin - home.y * 720.0) * HOME_SPRING
+        assert std.f32.abs(p.vx - ax * DT / (1.0 + DRAG * DT)) < 0.00001
+        assert std.f32.abs(p.vy - ay * DT / (1.0 + DRAG * DT)) < 0.00001
+    }
 }

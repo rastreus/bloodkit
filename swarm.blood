@@ -25,11 +25,22 @@ pub struct Particle {
     pub y: f32
     pub vx: f32 = 0.0
     pub vy: f32 = 0.0
-    /// Its place as a fraction of the window, so that it keeps it when the window changes size.
-    pub home_x: f32
-    pub home_y: f32
     pub phase: f32
     pub size: f32
+}
+
+/// Fixed spring data stays on the CPU. The home point is relative to the window size.
+@derive(Copy)
+struct Anchor {
+    x: f32
+    y: f32
+    sin: f32
+    cos: f32
+}
+
+pub struct Swarm {
+    pub dots: Vec<Particle>
+    anchors: Vec<Anchor>
 }
 
 /// The cursor as the swarm feels it.
@@ -52,35 +63,43 @@ pub fn Well.follow(mut w: Well, x: f32, y: f32, mouse: Mouse, dt: f32) {
     w.pull += (wanted - w.pull) * std.f32.min(rate * dt, 1.0)
 }
 
-pub fn scatter(n: u64, width: f32, height: f32, seed: u64) -> Vec<Particle> {
+pub fn Swarm.scatter(n: u64, width: f32, height: f32, seed: u64) -> Swarm {
     let r = std.rand.seeded(seed)
     let dots: Vec<Particle> = Vec.with_capacity(n)
+    let anchors: Vec<Anchor> = Vec.with_capacity(n)
     for _ in 0..n {
         let home_x = r.range_f32(-0.04, 1.04)
         let home_y = r.range_f32(-0.04, 1.04)
         let u = r.unit_f32()
+        let phase = r.range_f32(0.0, std.f32.TAU)
+        let (sin, cos) = std.f32.sin_cos(phase)
+        anchors.push(Anchor { x: home_x, y: home_y, sin, cos })
         dots.push(Particle {
             x: home_x * width
             y: home_y * height
-            home_x
-            home_y
-            phase: r.range_f32(0.0, std.f32.TAU)
+            phase
             size: 0.55 + 1.5 * u * u * u * u
         })
     }
-    dots
+    Swarm { dots, anchors }
 }
 
 /// Moves every particle on by `dt` seconds.
-pub fn step(mut dots: [Particle], w: Well, width: f32, height: f32, time: f32, dt: f32) {
+pub fn Swarm.step(mut swarm: Swarm, w: Well, width: f32, height: f32, time: f32, dt: f32) {
     let h = std.f32.clamp(dt, 0.0, LONGEST_STEP)
     let core2 = CORE * CORE
     let reach2 = REACH * REACH
     let keep = 1.0 / (1.0 + DRAG * h)
-    for p in mut dots {
-        let (sin, cos) = std.f32.sin_cos(time * 0.35 + p.phase)
-        let ax = (p.home_x * width + FLOAT * cos - p.x) * HOME_SPRING
-        let ay = (p.home_y * height + FLOAT * sin - p.y) * HOME_SPRING
+    // All orbits rotate together. Expand sin/cos(angle + phase) using the cached phases.
+    let (sin_time, cos_time) = std.f32.sin_cos(time * 0.35)
+    let i: u64 = 0
+    for p in mut swarm.dots {
+        let home = swarm.anchors[i]
+        i += 1
+        let cos = cos_time * home.cos - sin_time * home.sin
+        let sin = sin_time * home.cos + cos_time * home.sin
+        let ax = (home.x * width + FLOAT * cos - p.x) * HOME_SPRING
+        let ay = (home.y * height + FLOAT * sin - p.y) * HOME_SPRING
         let dx = w.x - p.x
         let dy = w.y - p.y
         let r2 = dx * dx + dy * dy

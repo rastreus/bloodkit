@@ -48,7 +48,7 @@ extern service ParticleUpload {
 }
 
 struct Demo {
-    dots: Vec<Particle>
+    swarm: Swarm
     well: Well
     hud: Hud
     pipeline: Obj
@@ -61,7 +61,7 @@ fn Demo.new(gpu: Gpu, seed: u64) -> Demo needs { Mac, Metal } fails { Broken } {
         buffers.push(buffer(gpu.device, PARTICLES * std.mem.size_of<Particle>())?)
     }
     Demo {
-        dots: scatter(PARTICLES, WINDOW.width.to_f32(), WINDOW.height.to_f32(), seed)
+        swarm: Swarm.scatter(PARTICLES, WINDOW.width.to_f32(), WINDOW.height.to_f32(), seed)
         well: Well {}
         hud: Hud.new()
         pipeline: pipeline(gpu.device, gpu.library, "swarm_vertex", "swarm_fragment", FORMAT_LIGHT, .Add)?
@@ -72,12 +72,12 @@ fn Demo.new(gpu: Gpu, seed: u64) -> Demo needs { Mac, Metal } fails { Broken } {
 fn Demo.render(mut d: Demo, mut gpu: Gpu, stats: Stats, input: Frame, mouse: Mouse, dt: f32) -> bool needs { Mac, Metal, ParticleUpload } {
     d.well.follow(input.cursor_x, input.cursor_y, mouse, dt)
     let frame = Frame { cursor_x: d.well.x, cursor_y: d.well.y, pull: d.well.pull, ..input }
-    step(mut d.dots, d.well, frame.width, frame.height, frame.time, dt)
-    d.hud.layout(gpu.atlas, stats, d.dots.len())
+    d.swarm.step(d.well, frame.width, frame.height, frame.time, dt)
+    d.hud.layout(gpu.atlas, stats, d.swarm.dots.len())
     gpu.draw(frame, d.hud.quads) { encoder, slot =>
         let shared = d.buffers[slot]
-        let count = std.num.min(d.dots.len(), PARTICLES)
-        let _ = ParticleUpload.copy_particles(shared.contents, d.dots, count * std.mem.size_of<Particle>())
+        let count = std.num.min(d.swarm.dots.len(), PARTICLES)
+        let _ = ParticleUpload.copy_particles(shared.contents, d.swarm.dots, count * std.mem.size_of<Particle>())
         Metal.use_pipeline(encoder, d.pipeline)
         Metal.vertex_frame(encoder, frame, std.mem.size_of<Frame>(), 0)
         Metal.vertex_buffer(encoder, shared.handle, 0, 1)

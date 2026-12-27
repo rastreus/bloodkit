@@ -1,0 +1,40 @@
+namespace bloodkit.controls
+
+test "buttons activate on release inside the original button" {
+    let e = Editor {}
+    e.update(.Pressed, 90.0, 145.0, 0.0)
+    assert e.hue == 0.0
+    e.update(.Over, 190.0, 145.0, 0.0)
+    assert e.hue == 0.0
+    e.update(.Pressed, 90.0, 145.0, 0.0)
+    e.update(.Over, 90.0, 145.0, 0.0)
+    assert e.hue != 0.0
+    e.update(.Pressed, 190.0, 145.0, 0.0)
+    e.update(.Over, 190.0, 145.0, 0.0)
+    assert e.hue == 0.0
+}
+
+test "the slider captures a drag and clamps it at both ends" {
+    let e = Editor {}
+    e.update(.Pressed, 146.0, 204.0, 0.0)
+    assert e.petals == 9
+    e.update(.Pressed, 10.0, 250.0, 0.0)
+    assert e.petals == 3
+    e.update(.Pressed, 300.0, 250.0, 0.0)
+    assert e.petals == 15
+    e.update(.Over, 146.0, 250.0, 0.0)
+    assert e.spin && e.held == .None
+}
+
+test "switches act independently and leaving the window cancels a click" {
+    let e = Editor {}
+    e.update(.Pressed, 230.0, 242.0, 0.0)
+    e.update(.Over, 230.0, 242.0, 1.0)
+    assert !e.spin && e.elapsed == 0.0 && e.echo
+    e.update(.Pressed, 230.0, 278.0, 0.0)
+    e.update(.Away, -1.0, 278.0, 0.0)
+    assert e.echo
+    e.update(.Pressed, 230.0, 278.0, 0.0)
+    e.update(.Over, 230.0, 278.0, 0.0)
+    assert !e.echo && !e.spin
+}

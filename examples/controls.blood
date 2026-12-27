@@ -1,0 +1,149 @@
+/// A rosette editor built with Panel, Atlas and solid Quads. Blood handles
+/// hover, press, drag and release in the same point coordinates it draws in.
+namespace bloodkit.controls
+
+const ROSE: str = r#"
+fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    // The panel consumes the mouse. Its settings now occupy cursor and pull.
+    float petals = f.cursor.x, hue = f.cursor.y;
+    float2 area = f.size - float2(280, 0);
+    float2 p = (in.uv * f.size - float2(280, 0) - .5 * area) / min(area.x, area.y);
+    float r = length(p), a = atan2(p.y, p.x) + f.time * .18;
+    float3 color = float3(.005, .008, .022);
+    int layers = f.pull > 0. ? 12 : 1;
+    for (int i = 0; i < layers; ++i) {
+        float k = float(i) / 12.;
+        float radius = (.29 + .115 * cos(petals * a + 4. * k)) * (1. - .76 * k);
+        float d = abs(r - radius);
+        float line = clamp(.55 * fwidth(r - radius), .002, .012);
+        float3 ink = .5 + .5 * cos(hue + 3. * k + float3(0., 2., 4.));
+        color += ink * (.8 * exp(-d / line) + .06 * exp(-d * 46.));
+    }
+    return float4(color, 1.);
+}
+"#
+
+const CARD: bloodkit.Panel = bloodkit.Panel { x: 24.0, y: 46.0, width: 244.0, height: 268.0 }
+const THUMB: f32 = 9.0
+const MINT: bloodkit.Ink = bloodkit.Ink { r: 0.05, g: 0.65, b: 0.48, a: 1.0 }
+
+@derive(Copy, Eq)
+enum Control { None, Color, Reset, Petals, Spin, Echo }
+
+fn rect(x: f32, y: f32, w: f32, h: f32, radius: f32, ink: bloodkit.Ink) -> bloodkit.Quad {
+    bloodkit.Quad { x, y, w, h, radius, ink, kind: bloodkit.SOLID }
+}
+
+// The same boxes place the controls and define their hit areas.
+fn bounds(c: Control) -> bloodkit.Quad {
+    let x = CARD.left()
+    let y = CARD.y
+    let w = CARD.inner_width()
+    match c {
+        .Color => rect(x, y + 84.0, 98.0, 32.0, 9.0, bloodkit.LINE)
+        .Reset => rect(x + 106.0, y + 84.0, 98.0, 32.0, 9.0, bloodkit.LINE)
+        .Petals => rect(x, y + 144.0, w, 28.0, 0.0, bloodkit.LINE)
+        .Spin => rect(x, y + 180.0, w, 32.0, 0.0, bloodkit.LINE)
+        .Echo => rect(x, y + 216.0, w, 32.0, 0.0, bloodkit.LINE)
+        .None => rect(x, y, 0.0, 0.0, 0.0, bloodkit.LINE)
+    }
+}
+
+fn hit(x: f32, y: f32) -> Control {
+    for c in [Control.Color, Control.Reset, Control.Petals, Control.Spin, Control.Echo] {
+        let b = bounds(c)
+        if x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h { return c }
+    }
+    .None
+}
+
+@derive(Copy)
+struct Editor {
+    hot: Control = .None
+    held: Control = .None
+    down: bool = false
+    hue: f32 = 0.0
+    petals: u64 = 8
+    spin: bool = true
+    echo: bool = true
+    elapsed: f32 = 0.0
+}
+
+fn Editor.update(mut e: Editor, mouse: bloodkit.Mouse, x: f32, y: f32, dt: f32) {
+    e.hot = if mouse == .Away { .None } else { hit(x, y) }
+    if mouse == .Pressed {
+        if !e.down { e.held = e.hot }
+        // Capture the slider until release, even if the pointer leaves its row.
+        if e.held == .Petals {
+            let b = bounds(.Petals)
+            let t = std.f32.clamp((x - b.x - THUMB) / (b.w - 2.0 * THUMB), 0.0, 1.0)
+            e.petals = 3 + (12.0 * t + 0.5).to_u64()
+        }
+    } else {
+        if e.down && e.held == e.hot {
+            match e.held {
+                .Color => e.hue += 2.4
+                .Reset => e = Editor { hot: .Reset }
+                .Spin => e.spin = !e.spin
+                .Echo => e.echo = !e.echo
+                _ => ()
+            }
+        }
+        e.held = .None
+    }
+    e.down = mouse == .Pressed
+    if e.spin { e.elapsed += dt }
+}
+
+fn Editor.layout(e: Editor, mut out: Vec<bloodkit.Quad>, atlas: bloodkit.Atlas) {
+    out.clear()
+    CARD.header(mut out, atlas, "Rosette", "Pattern controls")
+    CARD.divider(mut out, 70.0)
+    for c in [Control.Color, Control.Reset] {
+        let b = bounds(c)
+        let label = if c == .Color { "New color" } else { "Reset" }
+        if e.hot == c {
+            b.ink = if e.held == c { MINT } else { bloodkit.Ink { a: 0.26, ..bloodkit.WHITE } }
+        }
+        out.push(b)
+        let x = b.x + (b.w - atlas.width(.Strong, label)) * 0.5
+        atlas.set(mut out, .Strong, label, x, b.y + 21.0, bloodkit.WHITE)
+    }
+
+    CARD.row(mut out, atlas, 139.0, "Petals", "${e.petals}")
+    let b = bounds(.Petals)
+    let start = b.x + THUMB
+    let width = b.w - 2.0 * THUMB
+    let fill = width * (e.petals - 3).to_f32() / 12.0
+    out.push(rect(start, b.y + 12.0, width, 4.0, 2.0, bloodkit.LINE))
+    out.push(rect(start, b.y + 12.0, fill, 4.0, 2.0, MINT))
+    let r: f32 = if e.held == .Petals || e.hot == .Petals { THUMB } else { 7.0 }
+    out.push(rect(start + fill - r, b.y + 14.0 - r, 2.0 * r, 2.0 * r, r, bloodkit.WHITE))
+
+    for c in [Control.Spin, Control.Echo] {
+        let row = bounds(c)
+        let label = if c == .Spin { "Rotate" } else { "Layered lines" }
+        let on = if c == .Spin { e.spin } else { e.echo }
+        let x = row.x + row.w - 38.0
+        atlas.set(mut out, .Strong, label, row.x, row.y + 21.0, if e.hot == c { MINT } else { bloodkit.WHITE })
+        out.push(rect(x, row.y + 5.0, 38.0, 22.0, 11.0, if on { MINT } else { bloodkit.LINE }))
+        let knob = if on { x + 19.0 } else { x + 3.0 }
+        out.push(rect(knob, row.y + 8.0, 16.0, 16.0, 8.0, bloodkit.WHITE))
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodkit.Example } {
+        let editor = Editor {}
+        let quads: Vec<bloodkit.Quad> = Vec.with_capacity(bloodkit.QUADS)
+        bloodkit.example("Controls", ROSE) { gpu, _stats, input, mouse, dt =>
+            editor.update(mouse, input.cursor_x, input.cursor_y, dt)
+            editor.layout(mut quads, gpu.atlas)
+            let frame = bloodkit.Frame {
+                cursor_x: editor.petals.to_f32(), cursor_y: editor.hue
+                time: editor.elapsed, pull: if editor.echo { 1.0 } else { 0.0 }, ..input
+            }
+            gpu.draw(frame, quads) { _encoder, _slot => () }
+        }
+    }
+}

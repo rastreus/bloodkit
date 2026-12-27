@@ -45,6 +45,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `kit/shaders.blood` | Frame ABI, full-screen triangle, blur, bloom, glass and text shaders |
 | `kit/panel.blood` | Panel geometry, header, divider, rows and quad ABI |
 | `kit/atlas.blood` | CoreText declarations, printable ASCII atlas and pixel-aligned text |
+| `kit/picture.blood` | A finished one-bit picture in a host's layer, at a whole-number scale and without effects |
 | `kit/game.blood` | Safe-area fitting, meter, radar, crosshair and race readout |
 | `kit/mac.blood` | Native handles and typed AppKit and Metal declarations |
 
@@ -54,7 +55,8 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `aurora.blood` | Sky and particle shaders |
 | `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
-| `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
+| `picture_tests.blood` | Pixels of a finished picture read back from the GPU |
+| `profile.blood` | Repeatable offscreen benchmark using the same demo callback, and the cost of a finished picture |
 | [`examples/`](examples/README.md) | Standalone Plasma, Flow, Controls, Arena and Racing programs and shared startup |
 | `examples/game_scenes.blood`, `examples/backdrops.blood` | Arena and Racing layouts and shaders, shared by macOS and iOS |
 | `ios/host.blood`, `ios/Info.plist` | UIKit declarations, `bk_start` entry point, scene delegate, display link and render thread |
@@ -65,7 +67,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 
 The public guide is `README.md`. Its screenshot lives in `docs/screenshot.png`.
 The iOS route, commands and measurements live in [docs/ios.md](docs/ios.md).
-What a separate app can and cannot do with the kit lives in [docs/embedding.md](docs/embedding.md).
+How a separate app draws with the kit lives in [docs/embedding.md](docs/embedding.md).
 Keep generated files under `build/` and local Blood caches out of commits.
 
 ## Use the foundation
@@ -123,8 +125,8 @@ Run the full sequence on an unlocked desktop. Keep the window visible for 12 sec
 BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
-blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile

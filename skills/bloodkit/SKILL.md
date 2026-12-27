@@ -266,21 +266,19 @@ The iOS guide has the full table.
 
 ## Bring the kit to an existing game
 
-No game has shipped on BloodKit yet, so there is no finished integration to copy. A port
-of Strata, a SwiftUI game with a Blood core, stopped before any code changed. Read
-[Using BloodKit from another app](../../docs/embedding.md) for the trials, the manifest
-entry and the open questions. Check these first.
+Read [Using BloodKit from another app](../../docs/embedding.md) for both ways in and the
+manifest entry. Strata's iPhone app, for the simulator, is the finished integration to copy.
+It is a SwiftUI game with a Blood core, and its boundary is one small Blood file,
+`ios/Surface/surface.blood` in that repository. Answer these first.
 
-1. **What draws the game?** A Metal `scene_fragment` or draws in the scene callback fit
-   today. A picture finished on the CPU does not. The scene pass adds bloom, a vignette,
-   grading and dither, and quads sample only the font atlas and the blur. Strata's 400 by
-   240 one-bit frame is this case. Prove one unaltered frame before porting anything else.
+1. **What draws the game?** A Metal `scene_fragment` or draws in the scene callback use
+   `Gpu`. A one-bit picture finished on the CPU uses `Picture`, which shows it unaltered.
+   Never send one through the scene pass, which adds bloom, a vignette, grading and dither.
+   A finished picture in color has no path yet.
 2. **Who owns the view?** `run_window` and `ios/host.blood` are whole hosts. An app with
-   its own view passes a retained `CAMetalLayer` to `open_layer`, sets `display_link` if
-   one paces it, and sets `gpu.safe` and calls `gpu.resize` before each draw.
-   `ios/host.blood` is the worked example. The boundary with Swift would be one exported
-   Blood function that takes the layer. That much has been built as an iOS Simulator
-   static library, but never run.
+   its own view passes a retained `CAMetalLayer` to `Picture.open` or `open_layer`. For
+   `open_layer`, set `display_link` if one paces it, and set `gpu.safe` and call
+   `gpu.resize` before each draw, as `ios/host.blood` does.
 3. **What stays native?** Keep sheets, settings, haptics and accessibility in Swift.
    Never add Swift or a native shim to this repository.
 
@@ -294,8 +292,8 @@ hold it. Leave permissions and the dependency alone. Name every app and test
 file, including new sources. Omit `package.blood`.
 
 ```sh
-blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile

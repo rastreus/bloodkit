@@ -1,16 +1,43 @@
 # Using BloodKit from another app
 
 BloodKit has two complete hosts, the macOS window loop and the iOS Simulator app in
-`ios/`. No separate app has shipped on the kit yet. This page records what an outside
-package can do today, what the renderer cannot carry and what a first port has to decide.
+`ios/`. An app with a host of its own has two ways in.
 
-It comes from the attempt to move the iOS app of
-[Strata](https://github.com/rastreus/strata) onto BloodKit on December 27, 2026. That
-port stopped before any code changed, because an open defect in the macOS examples
-failed its entry check. It never compared Strata's frame model with BloodKit's. The
-defect is now [fixed](verification-2026-12-27.md#follow-up-title-bar-insets).
+| You have | Use |
+| --- | --- |
+| A scene and a HUD for the kit to draw | [`open_layer` and `Gpu`](#a-scene-in-your-own-layer) |
+| A finished one-bit picture to show unaltered | [`Picture`](#a-finished-picture) |
 
-## What works
+The iPhone app of [Strata](https://github.com/rastreus/strata) uses the second. It is a
+SwiftUI app for the simulator, and its own record is
+`docs/spdd/2026-12-27/BLOODKIT-PORT.md` in that repository.
+
+## A finished picture
+
+[`kit/picture.blood`](../kit/picture.blood) puts a picture made on the CPU on the screen. It
+runs one pass and none of the scene, bloom, vignette, grading, dither or HUD of `Gpu`. A set
+bit is white and a clear one is black, whatever the scale.
+
+```blood
+let p = bloodkit.Picture.open(bloodkit.Mac.retain(layer), 400, 240, 52)?
+p.resize(3)
+p.write(bits)
+let shown = p.show()
+```
+
+1. Pass a retained `CAMetalLayer` to `Picture.open`, with the width, the height and the bytes
+   in a row. `Picture.close` releases it.
+2. Call `resize` with a whole number of screen pixels for each pixel of the picture. Make the
+   layer that size, on whole pixels, or Core Animation will scale it.
+3. Call `write` for each new picture. It copies the bytes before it returns.
+4. Call `show` to present. It returns false without a size or a drawable. The picture is kept,
+   so call `show` again after a resize or a return to the screen.
+5. Call `finish_all` before `close`. `errors` counts pictures the GPU could not finish.
+
+The host decides when to draw. Use it from one thread. `picture_tests.blood` reads every pixel
+back from the GPU, and `--profile` times 600 pictures and checks the last one.
+
+## A scene in your own layer
 
 Each result comes from a small package outside this repository that depended on BloodKit
 at `80a93ee`, using Blood 0.0.25.
@@ -51,35 +78,11 @@ A host that owns the view does what [ios/host.blood](../ios/host.blood) does.
 declarations as public "for now", so a later compiler could close them. They stay
 unmarked until an app has used them and settled their shape.
 
-## What it cannot carry yet
+## Building it into another app
 
-**A finished picture.** The kit has no way to show pixels made on the CPU without
-changing them. `scene_fragment` receives only `Frame`. Anything drawn in the scene pass,
-including the callback's own draws, then goes through bloom, a vignette, color grading
-and dither. Quads are drawn afterwards, but they sample only the font atlas and the blur.
-
-This matters for Strata. Its Blood core draws a 400 by 240 one-bit picture on the CPU.
-Swift turns it into a `CGImage` for SwiftUI, and its tests compare every visible pixel.
-Carrying that would take three additions.
-
-- An upload from Blood bytes into a texture for each frame in flight
-- A draw at a whole-number scale with nearest sampling
-- A path to the screen that skips the effects
-
-This limit comes from reading both codebases. None of the additions has been tried, and
-none is in the kit. The port should choose their shape from a working frame.
-
-Timing looks compatible, but is also untried. Strata's game clock runs at 30 Hz and stops
-under its native sheets. BloodKit's own hosts request 60 Hz, but a host that owns its
-loop calls `gpu.draw` only when it has a new frame.
-
-## What changes for Strata
-
-Nothing in Strata depends on BloodKit, so nothing there needs to change.
-
-- The entry check that stopped the port can be repeated. Both examples now clear the
-  window buttons, with a [new visible check](verification-2026-12-27.md#follow-up-title-bar-insets).
-- Pin a revision that has `Gpu.safe`, and set it from the view's safe-area insets.
-- `open_layer` is reachable today, although the port record lists it as not `pub`.
-- Begin with the finished picture above. It decides whether BloodKit can own the game
-  surface or only instruments around it.
+- A Blood static library built with `--rt-prefix NAME` has its own names for the runtime.
+  Strata links one for the picture beside another for its game.
+- Commit `package.lock`. It holds the content hash as well as the commit.
+- Blood refuses a Git remote redirected by configuration. To try a commit that is not on
+  GitHub, use a `file://` URL to a clone. The hash is the same for either URL.
+- Set `gpu.safe` from the view's safe-area insets if you draw a HUD. `Picture` has no insets.

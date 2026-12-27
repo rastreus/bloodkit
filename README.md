@@ -27,7 +27,8 @@ open build/BloodKit.app
 The script signs the app locally. The bundle is not notarized.
 
 For smaller starting points, try the [standalone examples](examples/README.md)
-for a mouse-driven plasma shader, a flow-field painting and an interactive glass panel.
+for a mouse-driven plasma shader, a flow-field painting, an interactive glass panel
+and two animated game HUDs.
 
 To rebuild from scratch and run the tests, keep the desktop unlocked and the smoke
 test window visible for 12 seconds.
@@ -42,6 +43,36 @@ sh smoke.sh
 See [AGENTS.md](AGENTS.md) for the source map, toolchain setup and type-checking commands.
 The [BloodKit agent skill](skills/bloodkit/SKILL.md) walks through a frame and shows
 how to change the sky, add a HUD row, tune the swarm and display a different reading.
+
+## Run the game HUDs on iOS Simulator
+
+The Arena and Racing HUDs also run on arm64 iPhone and iPad simulators, using UIKit
+and the same Metal renderer. This needs full Xcode with an iOS Simulator runtime of
+17.4 or later. Pick a simulator UDID from the list.
+
+```sh
+xcrun simctl list devices available
+udid='<simulator UDID>'
+sh ios/build.sh
+xcrun simctl bootstatus "$udid" -b
+xcrun simctl install "$udid" build/ios/BloodKit.app
+xcrun simctl launch --terminate-running-process --console-pty "$udid" com.rastreus.bloodkit.ios --landscape
+```
+
+Add `--racing` for the second scene. The HUDs combine a radar, crosshair, segmented
+meters and a race readout, laid out inside UIKit's safe area.
+
+| Simulator | Scene | Frame rate | HUD CPU per frame | GPU errors |
+| --- | --- | ---: | ---: | ---: |
+| iPhone 17 | Arena | 60.01 fps | 0.0145 ms | 0 |
+| iPhone 17 | Racing | 59.99 fps | 0.0147 ms | 0 |
+| iPad Pro 11-inch (M5) | Arena | 60.00 fps | 0.0117 ms | 0 |
+| iPad Pro 11-inch (M5) | Racing | 60.00 fps | 0.0121 ms | 0 |
+
+HUD CPU covers layout and Metal encoding for the overlay, not the whole frame. These
+are Simulator results on the Mac described below. Physical iOS devices are untested.
+[BloodKit on iOS Simulator](docs/ios.md) covers the entry point, build, HUD components
+and measurement method.
 
 ## How it works
 

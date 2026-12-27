@@ -2,6 +2,7 @@
 
 BloodKit is a native macOS demo. Blood runs the event loop, simulates 20,000 particles
 and lays out the HUD. Metal draws the whole scene, including the glass and text.
+Two game HUDs built on the same kit also run on iOS Simulator through UIKit.
 
 Start with the [BloodKit skill](skills/bloodkit/SKILL.md) to follow a frame
 from input to presentation or try a change to the sky, HUD, swarm or stats.
@@ -44,6 +45,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `kit/shaders.blood` | Frame ABI, full-screen triangle, blur, bloom, glass and text shaders |
 | `kit/panel.blood` | Panel geometry, header, divider, rows and quad ABI |
 | `kit/atlas.blood` | CoreText declarations, printable ASCII atlas and pixel-aligned text |
+| `kit/game.blood` | Safe-area fitting, meter, radar, crosshair and race readout |
 | `kit/mac.blood` | Native handles and typed AppKit and Metal declarations |
 
 | Demo and tooling | Responsibility |
@@ -53,11 +55,16 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
 | `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
-| [`examples/`](examples/README.md) | Standalone Plasma, Flow and Controls programs and shared startup |
+| [`examples/`](examples/README.md) | Standalone Plasma, Flow, Controls, Arena and Racing programs and shared startup |
+| `examples/game_scenes.blood`, `examples/backdrops.blood` | Arena and Racing layouts and shaders, shared by macOS and iOS |
+| `ios/host.blood`, `ios/Info.plist` | UIKit declarations, `bk_start` entry point, scene delegate, display link and render thread |
+| `ios/sample.blood`, `ios/measure.sh` | 600-frame HUD timing and the script that runs it on a simulator |
+| `ios/build.sh` | Staged check, lint, static archive, link and local signing for `ios-sim-arm64` |
 | `package.blood`, `package.lock` | Entry point, allowed symbols, frameworks and dependency pin |
 | `Info.plist`, `build.sh`, `smoke.sh` | Bundle metadata, local signing and launch check |
 
 The public guide is `README.md`. Its screenshot lives in `docs/screenshot.png`.
+The iOS route, commands and measurements live in [docs/ios.md](docs/ios.md).
 Keep generated files under `build/` and local Blood caches out of commits.
 
 ## Use the foundation
@@ -84,8 +91,11 @@ Keep generated files under `build/` and local Blood caches out of commits.
 ## Preserve the architecture
 
 - Keep all app logic in Blood. Add no C, Objective-C or Swift source files or shims.
-- Use the window's existing content view to host one `CAMetalLayer`. Keep UI in Metal.
-  Do not add SwiftUI or an AppKit view hierarchy.
+- Use the window's existing content view to host one `CAMetalLayer`. On iOS, use the root
+  controller's view. Keep UI in Metal. Do not add SwiftUI or an AppKit or UIKit view hierarchy.
+- Keep `ios/` in the manifest's `unloaded` list. The macOS test linker includes its UIKit
+  exports otherwise and fails. `ios/build.sh` copies `kit/`, `ios/` and the two shared
+  scene files, so `kit/` must not depend on desktop-only sources.
 - Check each new foreign declaration against the Apple headers and update the symbol
   list in `package.blood`. Blood cannot validate the native ABI. Keep the app free of
   `std.Unsafe`.
@@ -124,6 +134,16 @@ The clean build uses a temporary empty store and disables object caching. Confir
 that tests actually execute and that smoke reports more than 300 frames, zero GPU
 errors and `smoke: ok` after a clean exit. The launch check exercises shader compilation
 and native calls that the unit tests miss. Review the diff and account for every changed file.
+
+For changes to `kit/`, `ios/`, the shared scenes or `package.blood`, also build for iOS
+and measure one iPhone and one iPad simulator, one at a time. The build checks and lints
+the iOS sources, which the commands above skip. Expect `measure: ok`, a HUD in each
+screenshot and zero GPU errors. Report results as Simulator results.
+
+```sh
+sh ios/build.sh clean
+sh ios/measure.sh '<simulator UDID>' --landscape
+```
 
 The profiler exercises the same scene, particle, blur and HUD passes offscreen.
 It serializes commands for timing and omits AppKit events and presentation. Compare

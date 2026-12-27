@@ -9,16 +9,22 @@ Quit with Escape or Command-Q.
 | [Plasma](plasma.blood) | Move the pointer and press to bend a full-screen shader's waves. | `sh build.sh plasma` | `open build/plasma.app` |
 | [Flow](flow.blood) | Watch 2,400 particle trails accumulate over 15 seconds. Click to clear and reseed. | `sh build.sh flow` | `open build/flow.app` |
 | [Controls](controls.blood) | Change the rosette's color, drag the petal slider, toggle rotation and layers, or reset. | `sh build.sh controls` | `open build/controls.app` |
+| [Arena](arena.blood) | Watch a shooter HUD with a radar, crosshair, health, stamina and score. | `sh build.sh arena` | `open build/arena.app` |
+| [Racing](racing.blood) | Watch a racing HUD with lap, position, lap time, radar, speed and boost. | `sh build.sh racing` | `open build/racing.app` |
 
 Start with Plasma. [Shared startup](window.blood) opens the renderer and
 passes the frame callback to the [window loop](../kit/window.blood). Flow
 opens its own renderer to add a second pipeline. Controls draws its entire
 panel with [quads](../kit/panel.blood) and [atlas text](../kit/atlas.blood).
-All three share the root package and work without the aurora demo sources.
+Arena and Racing share [one layout file](game_scenes.blood) and
+[two backgrounds](backdrops.blood), built from the
+[game instruments](../kit/game.blood). They animate from the clock and take no
+input. The same two scenes run on [iOS Simulator](../docs/ios.md).
+All five share the root package and work without the aurora demo sources.
 
 ## Check a build
 
-Substitute `flow` or `controls` for `plasma` as needed.
+Substitute `flow`, `controls`, `arena` or `racing` for `plasma` as needed.
 
 ```sh
 sh build.sh plasma clean

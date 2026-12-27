@@ -1,6 +1,6 @@
 ---
 name: bloodkit
-description: Build, test and extend BloodKit, a native macOS demo that draws its entire interface with Metal. Use for direct-to-Metal visuals in pure Blood, a new shader scene, HUD and text layout, particle interaction, frame timing or a BloodKit build or launch failure.
+description: Build, test and extend BloodKit, a native macOS demo that draws its entire interface with Metal, with game HUDs that also run on iOS Simulator. Use for direct-to-Metal visuals in pure Blood, a new shader scene, HUD and text layout, game instruments, UIKit safe areas, particle interaction, frame timing or a BloodKit build or launch failure.
 ---
 
 # BloodKit
@@ -8,8 +8,9 @@ description: Build, test and extend BloodKit, a native macOS demo that draws its
 Blood runs the window loop, moves 20,000 particles and lays out the HUD. Metal
 draws everything you see, right down to the letters on the glass.
 
-Reach for `kit/` when you want to paint a macOS window yourself. AppKit supplies
-events and a content view with one `CAMetalLayer`. If the job calls for SwiftUI,
+Reach for `kit/` when you want to paint a macOS window or an iOS Simulator screen
+yourself. AppKit supplies events and a content view with one `CAMetalLayer`.
+UIKit supplies the view, safe area and display link on iOS. If the job calls for SwiftUI,
 a hierarchy of native controls or a C, Objective-C or Swift shim, choose a
 different foundation. Keep all app logic here in Blood.
 
@@ -203,6 +204,64 @@ cache already watches `s.fps`. For a new independent reading, publish it in
 the cached value, comparison and assignment alongside `cpu_ms` in `Hud` and
 `Hud.layout`. Exercise the half-second boundary and cache refresh in `hud_tests.blood`.
 
+## Compose a game HUD
+
+Start from `examples/game_scenes.blood`. Arena and Racing run on macOS and iOS
+from the same layout, so change it once and check both.
+
+1. Call `GameArea.fit(width, height, safe)`. It returns `.None` when the insets
+   leave no room. Lay out in local units against `a.width` and `a.height`.
+2. Append instruments from `kit/game.blood` in paint order.
+
+   | Call | Inputs |
+   | --- | --- |
+   | `tile` | Solid rectangle and optional corner radius |
+   | `meter` | Fraction from 0 to 1 across ten cells |
+   | `radar` | Center, radius, sweep in radians and `Contact` values within the unit disc, positive y down |
+   | `crosshair` | Center, recoil and hit, both from 0 to 1 |
+   | `RaceOrder.draw` | Lap, laps, position and field in a 180 by 64 plate |
+
+3. Call `a.place(mut out, first, atlas.scale)` once at the end. `first` is the index
+   where this overlay began, so earlier quads keep their positions.
+
+Clear and reuse one `Vec<Quad>` and stay within `QUADS`. The tests in
+`hud_tests.blood` check safe-area bounds, animation and heap use in both orientations.
+Run `sh build.sh arena` and `sh smoke.sh arena` for the macOS version.
+
+## Run it on iOS Simulator
+
+You need full Xcode with an iOS Simulator runtime of 17.4 or later. Choose a UDID
+from `xcrun simctl list devices available`. One bundle serves iPhone and iPad.
+
+```sh
+udid='<simulator UDID>'
+sh ios/build.sh
+xcrun simctl bootstatus "$udid" -b
+xcrun simctl install "$udid" build/ios/BloodKit.app
+xcrun simctl launch --terminate-running-process --console-pty "$udid" com.rastreus.bloodkit.ios --landscape
+```
+
+Add `--racing` for the second scene. To time 600 frames of each scene and save
+screenshots under `build/ios/<UDID>/landscape/`, run the following.
+
+```sh
+sh ios/measure.sh "$udid" --landscape
+```
+
+Landscape runs on iPhone 17 and iPad Pro 11-inch (M5) simulators held 60 fps in both
+scenes with zero GPU errors and 0.012 to 0.015 ms of HUD CPU per frame on an M3 Max.
+The iOS guide has the full table.
+
+- `ios/host.blood` exports `bk_start` as the entry point and declares UIKit in an
+  `extern service`. `ios/build.sh` links a Blood static archive with the simulator
+  SDK's clang. Read [the iOS guide](../../docs/ios.md) before changing either.
+- Leave `ios/` in the manifest's `unloaded` list. Otherwise UIKit exports break the
+  macOS tests. `blood check` on the macOS files skips `ios/`. The iOS build checks it.
+- Keep `display_link` set on the iOS renderer. The simulator's command buffer throws on
+  `presentDrawable:afterMinimumDuration:`.
+- HUD CPU covers overlay layout and encoding, not the whole frame. Physical devices
+  are untested. Report Simulator numbers as such.
+
 ## Verify before finishing
 
 Bare `blood check` and `blood lint` reach seven unused helpers in Blood's own
@@ -230,6 +289,9 @@ git status --short
 - Smoke must exit cleanly with **more than 300 frames**, zero GPU errors and
   `smoke: ok`. A locked desktop can yield zero frames. Report that failure
   separately and leave visible fps unverified. Offscreen timing excludes presentation.
+- After changing `kit/`, `ios/`, the shared scenes or `package.blood`, also run
+  `sh ios/build.sh clean` and measure an iPhone and an iPad simulator, one at a time.
+  Expect `measure: ok` and look at the screenshots.
 - For visual or input changes, also run `open build/BloodKit.app` on an unlocked
   desktop. Check attraction, press to repel, readability, resize, minimize and
   restore. Quit with Escape or Command-Q. Say which checks you could not perform.

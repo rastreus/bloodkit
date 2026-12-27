@@ -1,0 +1,219 @@
+---
+name: bloodkit
+description: Build, test and extend BloodKit, a native macOS demo that draws its entire interface with Metal. Use for direct-to-Metal visuals in pure Blood, a new shader scene, HUD and text layout, particle interaction, frame timing or a BloodKit build or launch failure.
+---
+
+# BloodKit
+
+Blood runs the window loop, moves 20,000 particles and lays out the HUD. Metal
+draws everything you see, right down to the letters on the glass.
+
+Reach for `kit/` when you want to paint a macOS window yourself. AppKit supplies
+events and a content view with one `CAMetalLayer`. If the job calls for SwiftUI,
+a hierarchy of native controls or a C, Objective-C or Swift shim, choose a
+different foundation. Keep all app logic here in Blood.
+
+## Get a window
+
+Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and
+[Blood](https://blood-lang.org) 0.0.25. The first build may need network access
+to fetch Blood's `objc` package.
+
+For a fresh checkout, run the following in an empty directory. For unpublished
+work, replace the URL with the path to the local repository. The clone includes
+committed changes only. Skip this step if you're already in the checkout.
+
+```sh
+git clone https://github.com/rastreus/bloodkit.git bloodkit
+cd bloodkit
+```
+
+Run the remaining commands from the repository root. If `kit/window.blood`
+is missing, switch to the revision containing `kit/` before using these recipes.
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+xcode-select -p
+blood --version
+blood toolchain list
+```
+
+If Blood is older or the pinned compiler is missing, run
+`blood toolchain install 0.0.25` and check `blood --version` here again.
+`blood update --check` checks for a newer stable release. `blood update`
+installs it. When upgrading the project, keep the pin in `package.blood`
+and the `objc` revision in `package.lock` in sync.
+
+The build replaces the bundle and signs it locally. On a locked desktop use
+`open -n -W build/BloodKit.app --args --seconds 3` for a timed launch in place
+of the interactive one. Run the offscreen profile below to exercise rendering.
+
+```sh
+sh build.sh
+open build/BloodKit.app
+```
+
+Move the cursor to gather a ring, press to scatter it, then quit with Escape or
+Command-Q. Run the tests and launch check.
+
+```sh
+blood test
+sh smoke.sh
+```
+
+Smoke launches the built executable with `--seconds 12`. Leave its window visible
+on an unlocked desktop until it exits. While editing, repeat `sh build.sh` and
+`blood test`. Tests alone can miss the entry point and Metal compiles the shaders
+only at launch.
+
+## Follow one frame
+
+The reusable code in `kit/` and the demo at the root share one package and
+`namespace bloodkit`. Keep dependencies pointing from the demo into the kit.
+A different consumer should be able to leave the swarm and aurora behind.
+
+1. **Open.** Follow `main.blood` for services, autorelease pools, `Gpu.open(AURORA)?`
+   and `defer Gpu.close(gpu)`. In `kit/gpu.blood`, Metal compiles the demo source
+   from `aurora.blood` between the shared prelude and the effects and panel
+   shaders from `kit/shaders.blood`.
+2. **Take input.** `run_window` in `kit/window.blood` pumps events, resizes the
+   targets and refreshes the atlas on a scale change. It calls `Demo.render`
+   with the renderer, `Stats`, `Frame`, mouse state and elapsed seconds. Positions
+   are in points from the top left. Render targets are in pixels.
+3. **Lay out.** `Demo.render` updates the well and swarm in `swarm.blood`, then
+   calls `Hud.layout` in `hud.blood`. `kit/panel.blood` appends glass, dividers
+   and text in paint order to a reusable `Vec<Quad>`. In `kit/atlas.blood`,
+   CoreText draws printable ASCII into a sheet. `Atlas.width` measures in points.
+   `Atlas.set` snaps letters to pixels. Spaces advance without a quad and each
+   unsupported byte becomes `?`.
+4. **Draw.** Return the result of `gpu.draw`. It draws the sky into a floating-point
+   texture and lends the scene encoder and a free buffer slot to the particle
+   draw. The kit ends the encoder, downsamples by four on each axis and blurs
+   horizontally and vertically. Bloom and glass share that blur. Text stays sharp.
+   An empty quad slice skips the HUD. The kit handles presentation and slot reuse.
+5. **Count.** The window loop calls `Stats.tick` in `kit/stats.blood` after a
+   successful submission. It resets the counters while occluded and drains
+   outstanding commands on exit. `profile.blood` exercises the same demo callback
+   offscreen with a fixed step and a centered cursor.
+
+Use `kit/mac.blood` for AppKit and Metal declarations and `kit/atlas.blood` for
+CoreText. Check each new `extern service` declaration against Apple's headers
+and list symbols in `package.blood`. Blood cannot check the native ABI. Match
+Blood and Metal field order and strides (`Frame` 32 bytes, `Particle` 24,
+`Quad` 64). Keep the stride tests in sync.
+
+## Add a shader scene
+
+For a dusk sky, replace just the body of `scene_fragment` inside `AURORA` in
+`aurora.blood`. Keep its signature, the `stars` helper and both `swarm_vertex`
+and `swarm_fragment`. `Demo.new` looks up the two swarm shaders by name even if
+you skip drawing particles.
+
+```metal
+float3 dusk = mix(float3(.01, .02, .12), float3(.7, .18, .08), in.uv.y);
+return float4(dusk + stars(in.uv * f.size, f.time), 1.0);
+```
+
+Rebuild and profile to catch Metal errors. Look for stars over a blue-to-orange
+gradient with the swarm and glass intact. For a separate source string, pass it
+to `Gpu.open` in **both** `main.blood` and `profile.blood`. Supply one
+`scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]])` returning
+`float4`. The prelude supplies `Full`, `Frame`, `hash` and `full_vertex`. A consumer
+without a particle pipeline can pass `{ _encoder, _slot => () }` to `gpu.draw`.
+
+## Add a HUD row
+
+In `hud.blood`, increase `PANEL.height` from `214.0` to `236.0` to move the
+bottom-anchored chart down one line. Append this after the CPU row in `labels`.
+The baseline is relative to the panel top. `Panel.row` right-aligns the value.
+
+```blood
+PANEL.row(mut out, atlas, 159.0, "Renderer", "Metal")
+```
+
+Append this test to `hud_tests.blood`. The test atlas has a nine-point ascent.
+A 40 ms interval fills the chart to its maximum height. Check that all 13
+letters clear the bar, even without a visible window.
+
+```blood
+test "the renderer row clears a full height bar" {
+    let s = Stats.new(0)
+    s.tick(40_000_000, 40.0, 1000)
+    let hud = Hud.new()
+    hud.layout(plain_atlas(), s, 20_000)
+    let bar = hud.quads[hud.quads.len() - 1]
+    assert bar.kind == SOLID
+    let letters: u64 = 0
+    for q in hud.quads {
+        if q.kind == LETTER && q.y == PANEL.y + 159.0 - 9.0 {
+            assert q.y + q.h < bar.y
+            letters += 1
+        }
+    }
+    assert letters == 13
+}
+```
+
+Run `blood test`, rebuild and check the gap above the chart. `Hud.layout` caches
+everything through `text_end`, truncates back to it and appends fresh bars each
+frame. Keep all panels together within `QUADS` (512). The upload clips the tail.
+
+## Add particles or change the interaction
+
+- Raise `PARTICLES` in `swarm.blood` to `25_000`. `Swarm.scatter` pairs each dot
+  with a CPU-only anchor. `Demo.new` sizes one buffer per in-flight frame.
+  `Demo.render` copies only the dots into `d.buffers[slot]` via `ParticleUpload`
+  and binds them at vertex buffer 1. Check the HUD count and profile again.
+- For a stronger press, change the `.Pressed` target in `Well.follow` from
+  `-1.6` to `-2.0`. Keep `.Away` easing to zero and the step clamp in `Swarm.step`.
+  In `swarm_tests.blood`, call `w.follow(300.0, 200.0, .Pressed, DT)` for 120
+  steps on a fresh `Well {}` and assert `w.pull < -1.9`. The existing throw test
+  supplies a pull directly, so it misses changes to the mouse mapping.
+
+## Change the panel's stats
+
+In `hud.blood`, replace the fps row in `labels` with the average frame interval.
+Derive it from the half-second fps reading. CPU time excludes explicit waits
+and the chart tracks the last 57 individual intervals in milliseconds.
+
+```blood
+let ms = if s.fps > 0.0 { 1000.0 / s.fps } else { 0.0 }
+PANEL.row(mut out, atlas, 93.0, "Frame interval", "${std.text.fmt_f32_fixed(ms, 1)} ms")
+```
+
+Expect `0.0 ms` before the first reading and `16.7 ms` at 60 fps. The existing
+cache already watches `s.fps`. For a new independent reading, publish it in
+`Stats.tick` before `s.rest(now)`, reset accumulators in `Stats.rest` and add
+the cached value, comparison and assignment alongside `cpu_ms` in `Hud` and
+`Hud.layout`. Exercise the half-second boundary and cache refresh in `hud_tests.blood`.
+
+## Verify before finishing
+
+Bare `blood check` and `blood lint` reach seven unused helpers in Blood's own
+`objc/class_builder.blood` that require `std.Unsafe`. External packages cannot
+hold it. Leave permissions and the dependency alone. Name every app and test
+file, including new sources. Omit `package.blood`.
+
+```sh
+blood check kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood aurora.blood hud.blood hud_tests.blood main.blood profile.blood swarm.blood swarm_tests.blood
+sh build.sh clean
+BLOOD_NO_VERDICT_CACHE=1 blood test
+build/BloodKit.app/Contents/MacOS/bloodkit --profile
+sh smoke.sh
+git diff --check
+git status --short
+```
+
+- The clean build uses an empty temporary store and disables object caching.
+  Check that `executed` matches `picked` and is nonzero. A warm `blood test`
+  can count cached results as passes. Review the diff and account for each
+  changed file. Leave `build/` and `.blood/` out of commits.
+- Expect zero GPU errors and zero Blood heap allocations after warmup. The
+  profiler serializes 600 frames. Compare interleaved runs on the same Mac.
+- Smoke must exit cleanly with **more than 300 frames**, zero GPU errors and
+  `smoke: ok`. A locked desktop can yield zero frames. Report that failure
+  separately and leave visible fps unverified. Offscreen timing excludes presentation.
+- For visual or input changes, also run `open build/BloodKit.app` on an unlocked
+  desktop. Check attraction, press to repel, readability, resize, minimize and
+  restore. Quit with Escape or Command-Q. Say which checks you could not perform.

@@ -1,13 +1,7 @@
-/// The app: one window, one loop.
+/// The aurora demo connects the scene, simulation and HUD to the window harness.
 namespace bloodkit
 
-const TITLED_CLOSABLE_MINI_RESIZABLE_FULL: u64 = 32783
-const BUFFERED: u64 = 2
-const ANY_EVENT: u64 = std.u64.MAX
-const KEY_DOWN: u64 = 10
-const COMMAND_KEY: u64 = 1048576
-const ESCAPE: u16 = 53
-const ON_SCREEN: u64 = 2
+const WINDOW: WindowConfig = WindowConfig { title: "BloodKit", width: 1100.0, height: 720.0 }
 
 pub fn main() -> u8 {
     provide { Mac, Metal, ParticleUpload, CoreText, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
@@ -33,121 +27,17 @@ fn mode() -> Mode needs { std.sys.Env } fails { Broken } {
     .Timed(n)
 }
 
-/// Command-Q comes from the menu, so there is a menu.
-fn add_menu(app: Obj) needs { Mac } fails { Broken } {
-    let bar = Mac.make(Mac.menu_class())
-    let holder = Mac.make(Mac.item_class())
-    let menu = Mac.make(Mac.menu_class())
-    let quit = Mac.init_item(Mac.alloc(Mac.item_class()), text("Quit BloodKit")?, Mac.selector(c"terminate:"), text("q")?)
-    Mac.add_item(menu, quit)
-    Mac.set_submenu(holder, menu)
-    Mac.add_item(bar, holder)
-    Mac.set_menu(app, bar)
-}
-
-fn open_window(layer: Obj) -> Obj needs { Mac } fails { Broken } {
-    let at = objc.CgRect.new(0.0, 0.0, 1100.0, 720.0)
-    let window = Mac.init_window(Mac.alloc(Mac.window_class()), at, TITLED_CLOSABLE_MINI_RESIZABLE_FULL, BUFFERED, false)
-    Mac.set_released_when_closed(window, false)
-    Mac.set_title(window, text("BloodKit")?)
-    Mac.set_clear_titlebar(window, true)
-    Mac.set_title_visibility(window, 1)
-    Mac.set_min_size(window, objc.CgSize.new(480.0, 360.0))
-    let view = Mac.content(window)
-    Mac.set_layer(view, layer)
-    Mac.set_wants_layer(view, true)
-    Mac.center(window)
-    Mac.show(window, .None)
-    window
-}
-
-/// Hands waiting events to AppKit, waiting up to `patience` seconds for the first. False on Escape.
-fn pump(app: Obj, patience: f64) -> bool needs { Mac } fails { Broken } {
-    let mode = text("kCFRunLoopDefaultMode")?
-    let until: Option<Obj> = if patience > 0.0 { .Some(Mac.date_in(Mac.date_class(), patience)) } else { .None }
-    while Mac.next_event(app, ANY_EVENT, until, mode, true) is .Some(e) {
-        until = .None
-        // A key the window has no use for would beep, so only Command keys go on to the menu.
-        if Mac.event_type(e) == KEY_DOWN && Mac.modifiers(e) & COMMAND_KEY == 0 {
-            if Mac.key(e) == ESCAPE { return false }
-        } else {
-            Mac.send_event(app, e)
-        }
-    }
-    true
-}
-
-fn mouse_state(inside: bool) -> Mouse needs { Mac } {
-    if !inside { return .Away }
-    if Mac.buttons(Mac.event_class()) & 1 != 0 { .Pressed } else { .Over }
-}
-
-fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
-
 fn run() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
     let limit = mode()?
     if limit is .Profile { return objc.with_autorelease_pool() { measure()? } }
-    let app = Mac.shared(Mac.app_class())
-    let _ = Mac.set_policy(app, 0)
-    let gpu = objc.with_autorelease_pool() { Gpu.open(AURORA)? }
-    let window = objc.with_autorelease_pool() {
-        add_menu(app)?
-        Mac.finish_launching(app)
-        let w = open_window(gpu.layer)?
-        Mac.activate(app, true)
-        w
+    let seconds: Option<u64> = if limit is .Timed(n) { .Some(n) } else { .None }
+    objc.with_autorelease_pool() {
+        let gpu = Gpu.open(AURORA)?
+        let demo = Demo.new(gpu, std.perf.now_ns())?
+        run_window(WINDOW, seconds, mut gpu) { renderer, stats, input, mouse, dt =>
+            demo.render(mut renderer, stats, input, mouse, dt)
+        }?
     }
-    if limit is .Timed(_) { std.sys.Stdio.eprintln("window ${Mac.number(window)}") }
-
-    let start = std.perf.now_ns()
-    let frames: u64 = 0
-    let demo = Demo.new(gpu, start)?
-    let before = start
-    let stats = Stats.new(PARTICLES, start)
-    let open = true
-    while open {
-        objc.with_autorelease_pool() {
-            let seen = Mac.occlusion(window) & ON_SCREEN != 0
-            open = pump(app, if seen { 0.0 } else { 0.25 })?
-            let away = Mac.miniaturized(window) || Mac.hidden(app)
-            if !Mac.visible(window) && !away { open = false }
-            if limit is .Timed(n) && seconds_since(start) >= n.to_f64() { open = false }
-            if !seen {
-                before = std.perf.now_ns()
-                stats.rest(before)
-            }
-            if open && seen {
-                let size = Mac.frame(Mac.content(window)).size
-                let scale = Mac.scale(window)
-                gpu.resize((size.width * scale).to_u64(), (size.height * scale).to_u64(), scale)?
-                let now = std.perf.now_ns()
-                let dt = (now - before).to_f32() / 1.0e9
-                before = now
-                let time = seconds_since(start).to_f32()
-                let width = size.width.to_f32()
-                let height = size.height.to_f32()
-                let mouse = Mac.mouse(window)
-                let x = mouse.x.to_f32()
-                let y = height - mouse.y.to_f32()
-                let inside = x >= 0.0 && y >= 0.0 && x <= width && y <= height
-                let waited = gpu.waited
-                if demo.render(mut gpu, stats, Frame {
-                    width, height, time, scale: scale.to_f32(), cursor_x: x, cursor_y: y, pull: 0.0
-                }, mouse_state(inside), dt) {
-                    frames += 1
-                    let done = std.perf.now_ns()
-                    stats.tick(done, dt * 1000.0, done - now - (gpu.waited - waited))
-                }
-            }
-        }
-    }
-    gpu.finish_all()
-    if limit is .Timed(_) {
-        let took = seconds_since(start)
-        let rate = std.text.fmt_f64_fixed(frames.to_f64() / took, 1)
-        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f32_fixed(stats.cpu_ms, 2)} ms CPU")
-    }
-    0
 }
 
 /// Blood's FFI requires a concrete element type for the particle upload.
@@ -169,7 +59,7 @@ fn Demo.new(gpu: Gpu, seed: u64) -> Demo needs { Mac, Metal } fails { Broken } {
         buffers.push(buffer(gpu.device, PARTICLES * std.mem.size_of<Particle>())?)
     }
     Demo {
-        dots: scatter(PARTICLES, 1100.0, 720.0, seed)
+        dots: scatter(PARTICLES, WINDOW.width.to_f32(), WINDOW.height.to_f32(), seed)
         well: Well {}
         hud: Hud.new()
         pipeline: pipeline(gpu.device, gpu.library, "swarm_vertex", "swarm_fragment", FORMAT_LIGHT, .Add)?
@@ -181,7 +71,7 @@ fn Demo.render(mut d: Demo, mut gpu: Gpu, stats: Stats, input: Frame, mouse: Mou
     d.well.follow(input.cursor_x, input.cursor_y, mouse, dt)
     let frame = Frame { cursor_x: d.well.x, cursor_y: d.well.y, pull: d.well.pull, ..input }
     step(mut d.dots, d.well, frame.width, frame.height, frame.time, dt)
-    d.hud.layout(gpu.atlas, stats)
+    d.hud.layout(gpu.atlas, stats, d.dots.len())
     gpu.draw(frame, d.hud.quads) { encoder, slot =>
         let shared = d.buffers[slot]
         let count = std.num.min(d.dots.len(), PARTICLES)

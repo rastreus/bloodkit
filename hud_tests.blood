@@ -38,25 +38,25 @@ test "letters sit on whole pixels and spaces draw nothing" {
 }
 
 test "stats settle twice a second" {
-    let s = Stats.new(20_000, 0)
+    let s = Stats.new(0)
     for i in 1..=31u64 { s.tick(i * 16_666_667, 16.7, 2_000_000) }
     assert s.fps > 59.0 && s.fps < 61.0
     assert s.cpu_ms > 1.9 && s.cpu_ms < 2.1
 }
 
 test "time out of sight does not count" {
-    let s = Stats.new(20_000, 0)
+    let s = Stats.new(0)
     s.rest(60_000_000_000)
     for i in 1..=31u64 { s.tick(60_000_000_000 + i * 16_666_667, 16.7, 2_000_000) }
     assert s.fps > 59.0 && s.fps < 61.0
 }
 
 test "a full panel fits its buffer and stays on the glass" {
-    let s = Stats.new(std.u64.MAX, 0)
+    let s = Stats.new(0)
     for i in 1..=200u64 { s.tick(i * 100_000_000, 500.0, 90_000_000) }
     assert s.history.len() == HISTORY
     let hud = Hud.new()
-    hud.layout(plain_atlas(), s)
+    hud.layout(plain_atlas(), s, std.u64.MAX)
     let quads = hud.quads
     assert quads.len() <= QUADS
     let glass = quads[0]
@@ -70,14 +70,14 @@ test "a full panel fits its buffer and stays on the glass" {
 test "a reused HUD scrolls oldest first without accumulating bars or allocating" {
     let hud = Hud.new()
     let atlas = plain_atlas()
-    let s = Stats.new(20_000, 0)
+    let s = Stats.new(0)
     for i in 1..=HISTORY { s.tick(i, 10.0, 1000) }
-    hud.layout(atlas, s)
+    hud.layout(atlas, s, 20_000)
     let count = hud.quads.len()
     let before = std.perf.heap_allocs()
     for i in 1..=HISTORY {
         s.tick(HISTORY + i, 25.0, 1000)
-        hud.layout(atlas, s)
+        hud.layout(atlas, s, 20_000)
         assert hud.quads.len() == count
         assert hud.quads[count - i].h > 25.0
         if i < HISTORY { assert hud.quads[count - i - 1].h < 11.0 }
@@ -88,21 +88,22 @@ test "a reused HUD scrolls oldest first without accumulating bars or allocating"
 test "a scale change and a new reading refresh cached text" {
     let hud = Hud.new()
     let atlas = plain_atlas()
-    let s = Stats.new(9, 0)
-    hud.layout(atlas, s)
+    let s = Stats.new(0)
+    let particles: u64 = 9
+    hud.layout(atlas, s, particles)
     let count = hud.quads.len()
     let width = hud.quads[1].w
     atlas.scale = 1.0
-    hud.layout(atlas, s)
+    hud.layout(atlas, s, particles)
     assert hud.quads[1].w == 2.0 * width
-    s.particles = 100
-    hud.layout(atlas, s)
+    particles = 100
+    hud.layout(atlas, s, particles)
     assert hud.quads.len() == count + 2
     s.fps = 60.0
-    hud.layout(atlas, s)
+    hud.layout(atlas, s, particles)
     assert hud.quads.len() == count + 3
     s.cpu_ms = 10.0
-    hud.layout(atlas, s)
+    hud.layout(atlas, s, particles)
     assert hud.quads.len() == count + 4
 }
 

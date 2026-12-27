@@ -2,54 +2,12 @@
 namespace bloodkit
 
 const PANEL: Panel = Panel { x: 24.0, y: 46.0, width: 268.0, height: 214.0 }
-/// Frame times the chart keeps.
-pub const HISTORY: u64 = 57
 
 const CHART: f32 = 34.0
 /// The chart is this many milliseconds tall: two frames at 60 fps.
 const CHART_MS: f32 = 33.3
 
 const WARM: Ink = Ink { r: 1.0, g: 0.55, b: 0.42, a: 0.9 }
-
-/// What the panel reports. `cpu_ms` leaves out time spent waiting for the GPU or the display.
-pub struct Stats {
-    pub fps: f32 = 0.0
-    pub cpu_ms: f32 = 0.0
-    pub particles: u64
-    /// Ring of frame intervals in milliseconds.
-    pub history: Vec<f32>
-    oldest: u64 = 0
-    since: u64
-    frames: u64 = 0
-    cpu_ns: u64 = 0
-}
-
-pub fn Stats.new(particles: u64, now: u64) -> Stats { Stats { particles, since: now, history: Vec.with_capacity(HISTORY) } }
-
-/// Counts a frame. The numbers change twice a second, so that they can be read.
-pub fn Stats.tick(mut s: Stats, now: u64, frame_ms: f32, cpu_ns: u64) {
-    if s.history.len() < HISTORY {
-        s.history.push(frame_ms)
-    } else {
-        s.history[s.oldest] = frame_ms
-        s.oldest = (s.oldest + 1) % HISTORY
-    }
-    s.frames += 1
-    s.cpu_ns += cpu_ns
-    let took = now - s.since
-    if took >= 500_000_000 {
-        s.fps = s.frames.to_f32() * 1.0e9 / took.to_f32()
-        s.cpu_ms = s.cpu_ns.to_f32() / 1.0e6 / s.frames.to_f32()
-        s.rest(now)
-    }
-}
-
-/// Starts counting afresh, so that time spent out of sight is not taken for slow frames.
-pub fn Stats.rest(mut s: Stats, now: u64) {
-    s.since = now
-    s.frames = 0
-    s.cpu_ns = 0
-}
 
 /// `20000` as `20,000`.
 pub fn grouped(n: u64) -> str {
@@ -71,29 +29,29 @@ pub struct Hud {
 
 pub fn Hud.new() -> Hud { Hud { quads: Vec.with_capacity(QUADS) } }
 
-fn labels(mut out: Vec<Quad>, atlas: Atlas, s: Stats) {
+fn labels(mut out: Vec<Quad>, atlas: Atlas, s: Stats, particles: u64) {
     PANEL.header(mut out, atlas, "BloodKit", "Straight to Metal, all in Blood")
     PANEL.divider(mut out, 70.0)
     PANEL.row(mut out, atlas, 93.0, "Frames per second", std.text.fmt_f32_fixed(s.fps, 0))
-    PANEL.row(mut out, atlas, 115.0, "Particles", grouped(s.particles))
+    PANEL.row(mut out, atlas, 115.0, "Particles", grouped(particles))
     PANEL.row(mut out, atlas, 137.0, "CPU per frame", "${std.text.fmt_f32_fixed(s.cpu_ms, 1)} ms")
 }
 
-pub fn Hud.layout(mut h: Hud, atlas: Atlas, s: Stats) {
-    if h.scale != atlas.scale || h.fps != s.fps || h.cpu_ms != s.cpu_ms || h.particles != s.particles {
+pub fn Hud.layout(mut h: Hud, atlas: Atlas, s: Stats, particles: u64) {
+    if h.scale != atlas.scale || h.fps != s.fps || h.cpu_ms != s.cpu_ms || h.particles != particles {
         h.quads.clear()
-        labels(mut h.quads, atlas, s)
+        labels(mut h.quads, atlas, s, particles)
         h.text_end = h.quads.len()
         h.scale = atlas.scale
         h.fps = s.fps
         h.cpu_ms = s.cpu_ms
-        h.particles = s.particles
+        h.particles = particles
     }
     h.quads.truncate(h.text_end)
     let bottom = PANEL.y + PANEL.height - PANEL.padding
     let pitch = PANEL.inner_width() / HISTORY.to_f32()
     for i in 0..s.history.len() {
-        let ms = s.history[(s.oldest + i) % HISTORY]
+        let ms = s.interval(i)
         let height = std.f32.clamp(ms / CHART_MS, 0.04, 1.0) * CHART
         h.quads.push(Quad {
             x: PANEL.left() + i.to_f32() * pitch, y: bottom - height

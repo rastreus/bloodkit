@@ -32,10 +32,6 @@ pub struct Particle {
     pub size: f32
 }
 
-/// What the mouse is doing to the window.
-@derive(Copy, Eq)
-pub enum Mouse { Away, Over, Pressed }
-
 /// The cursor as the swarm feels it.
 @derive(Copy)
 pub struct Well {

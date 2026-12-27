@@ -11,7 +11,7 @@ fn measure() -> u8 needs { Mac, Metal, ParticleUpload, CoreText, objc.Autoreleas
     defer Mac.release(color)
     gpu.offscreen = .Some(color)
     let demo = Demo.new(gpu, 7)?
-    let stats = Stats.new(PARTICLES, 0)
+    let stats = Stats.new(0)
     let dt = (1.0 / TARGET_FPS).to_f32()
     let start = std.perf.now_ns()
     let allocs = std.perf.heap_allocs()

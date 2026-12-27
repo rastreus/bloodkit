@@ -122,7 +122,12 @@ Timings are medians of five interleaved runs per revision on an M3 Max running
 macOS 27.3 with Blood 0.0.25. The baseline adds profiling to the original renderer.
 Keeping spring anchors on the CPU reduced the particle stride from 32 to 24 bytes.
 Both revisions reported zero Blood heap allocations during measurement and zero GPU
-errors. The desktop was locked, so visible frame pacing remains unverified.
+errors. These runs were offscreen because the desktop was locked.
+
+In a later run on an unlocked desktop, the app drew 710 frames in 12 seconds
+(59.1 fps) with zero GPU errors. The
+[verification record](docs/verification-2026-12-27.md) covers the app, the examples
+and the simulators.
 
 ## Size and build time
 

@@ -1,0 +1,134 @@
+/// Text. CoreText draws each letter once into a sheet, and Blood packs the sheet, spaces the letters and
+/// says where each one goes.
+namespace bloodkit
+
+pub const SHEET: u64 = 1024
+const FIRST: u8 = 32
+const LETTERS: u64 = 95
+/// Pixels left empty around each letter. The tail of a large `j` reaches a few pixels out of its own box.
+const MARGIN: f64 = 6.0
+
+pub extern service CoreText {
+    fn system_font(kind: u32, size: f64, language: Option<Obj>) -> Option<Obj> = "CTFontCreateUIFontForLanguage"
+    fn ascent(font: Obj) -> f64 = "CTFontGetAscent"
+    fn descent(font: Obj) -> f64 = "CTFontGetDescent"
+    fn glyphs(font: Obj, @ptr letters: [u16], @ptr mut glyphs: [u16], n: i64) -> bool = "CTFontGetGlyphsForCharacters"
+    fn advances(font: Obj, orientation: u32, @ptr glyphs: [u16], @ptr mut out: [objc.CgSize], n: i64) -> f64 = "CTFontGetAdvancesForGlyphs"
+    fn draw(font: Obj, @ptr glyphs: [u16], @ptr at: [objc.CgPoint], n: u64, onto: Obj) = "CTFontDrawGlyphs"
+    fn gray() -> Obj = "CGColorSpaceCreateDeviceGray"
+    fn bitmap(data: Option<Obj>, w: u64, h: u64, bits: u64, row: u64, space: Obj, info: u32) -> Option<Obj> = "CGBitmapContextCreate"
+    fn pixels(context: Obj) -> Obj = "CGBitmapContextGetData"
+    fn set_gray(context: Obj, white: f64, alpha: f64) = "CGContextSetGrayFillColor"
+    fn drop(o: Obj) = "CFRelease"
+}
+
+/// A letter's box on the sheet and how far it moves the pen, all in pixels.
+@derive(Copy)
+pub struct Letter {
+    pub u: f32
+    pub v: f32
+    pub w: f32
+    pub h: f32
+    pub advance: f32
+}
+
+pub struct Face {
+    pub ascent: f32
+    pub letters: Vec<Letter>
+}
+
+@derive(Copy, Eq)
+pub enum Style { Title, Strong, Body }
+
+pub struct Type {
+    pub scale: f32
+    pub faces: Vec<Face>
+}
+
+fn index(style: Style) -> u64 { match style { .Title => 0, .Strong => 1, .Body => 2 } }
+
+fn letter(t: Type, style: Style, c: u8) -> Letter {
+    let known = c >= FIRST && c.to_u64() < FIRST.to_u64() + LETTERS
+    let i: u64 = if known { (c - FIRST).to_u64() } else { ('?' - FIRST).to_u64() }
+    t.faces[index(style)].letters[i]
+}
+
+fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+/// Pixels from this letter to the next. Every digit is as wide as a zero, so that numbers hold still.
+fn advance(t: Type, style: Style, c: u8) -> f32 { letter(t, style, if is_digit(c) { '0' } else { c }).advance }
+
+/// The width of `s` in points.
+pub fn Type.width(t: Type, style: Style, s: str) -> f32 {
+    let sum: f32 = 0.0
+    let bytes: [u8] = s
+    for c in bytes { sum += advance(t, style, c) }
+    sum / t.scale
+}
+
+/// Sets `s` with its baseline at `y` and its left edge at `x`, on whole pixels.
+pub fn Type.set(t: Type, mut quads: Vec<Quad>, style: Style, s: str, x: f32, y: f32, ink: Ink) {
+    let pen = x * t.scale
+    let top = std.f32.floor(y * t.scale + 0.5) - t.faces[index(style)].ascent
+    let bytes: [u8] = s
+    for c in bytes {
+        let l = letter(t, style, c)
+        let step = advance(t, style, c)
+        if c != ' ' {
+            let left = std.f32.floor(pen + (step - l.advance) * 0.5 + 0.5) - MARGIN.to_f32()
+            quads.push(Quad {
+                x: left / t.scale, y: top / t.scale, w: l.w / t.scale, h: l.h / t.scale
+                u: l.u, v: l.v, across: l.w, down: l.h
+                ink
+                kind: LETTER
+            })
+        }
+        pen += step
+    }
+}
+
+/// Draws one face onto `sheet` from the row `top` down. Gives back the face and the next free row.
+fn cut(sheet: Obj, kind: u32, size: f64, top: f64) -> (Face, f64) needs { CoreText } fails { Broken } {
+    let .Some(font) = CoreText.system_font(kind, size, .None) else { fail Broken { why: "no system font" } }
+    let codes: Vec<u16> = Vec.with_capacity(LETTERS)
+    for i in 0..LETTERS { codes.push((FIRST.to_u64() + i).to_u16()) }
+    let glyphs: Vec<u16> = Vec.filled(LETTERS, 0)
+    let sizes: Vec<objc.CgSize> = Vec.filled(LETTERS, objc.CgSize.zero())
+    let _ = CoreText.glyphs(font, codes, mut glyphs, LETTERS.to_i64())
+    let _ = CoreText.advances(font, 0, glyphs, mut sizes, LETTERS.to_i64())
+    let ascent = std.f64.ceil(CoreText.ascent(font)) + MARGIN
+    let height = ascent + std.f64.ceil(CoreText.descent(font)) + MARGIN
+    let side = SHEET.to_f64()
+    let letters: Vec<Letter> = Vec.with_capacity(LETTERS)
+    let places: Vec<objc.CgPoint> = Vec.with_capacity(LETTERS)
+    let x: f64 = 0.0
+    let y = top
+    for s in sizes {
+        let w = std.f64.ceil(s.width) + 2.0 * MARGIN
+        if x + w > side {
+            x = 0.0
+            y += height
+        }
+        letters.push(Letter { u: x.to_f32(), v: y.to_f32(), w: w.to_f32(), h: height.to_f32(), advance: s.width.to_f32() })
+        places.push(objc.CgPoint.new(x + MARGIN, side - y - ascent))
+        x += w
+    }
+    if y + height > side { fail Broken { why: "the letters do not fit their sheet" } }
+    CoreText.draw(font, glyphs, places, LETTERS, sheet)
+    CoreText.drop(font)
+    (Face { ascent: ascent.to_f32(), letters }, y + height)
+}
+
+/// Cuts every face at `scale` pixels to the point and hands the sheet's pixels to `use_sheet`.
+pub fn Type.cut(scale: f64, use_sheet: (Obj) -> ()) -> Type needs { CoreText } fails { Broken } {
+    let gray = CoreText.gray()
+    let .Some(sheet) = CoreText.bitmap(.None, SHEET, SHEET, 8, SHEET, gray, 0) else { fail Broken { why: "no sheet to draw letters on" } }
+    CoreText.drop(gray)
+    CoreText.set_gray(sheet, 1.0, 1.0)
+    let (title, a) = cut(sheet, 3, 25.0 * scale, 0.0)?
+    let (strong, b) = cut(sheet, 3, 13.0 * scale, a)?
+    let (body, _) = cut(sheet, 2, 12.0 * scale, b)?
+    use_sheet(CoreText.pixels(sheet))
+    CoreText.drop(sheet)
+    Type { scale: scale.to_f32(), faces: [title, strong, body] }
+}

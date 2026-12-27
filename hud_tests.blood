@@ -1,0 +1,67 @@
+namespace bloodkit
+
+/// A face whose letters are all ten pixels wide but for the digits, which differ.
+priv fn plain_type() -> Type {
+    let faces: Vec<Face> = []
+    for _ in 0..3u64 {
+        let letters: Vec<Letter> = []
+        for i in 0..95u64 {
+            let advance: f32 = if i == 17 { 4.0 } else { 10.0 }
+            letters.push(Letter { u: 0.0, v: 0.0, w: 14.0, h: 24.0, advance })
+        }
+        faces.push(Face { ascent: 18.0, letters })
+    }
+    Type { scale: 2.0, faces }
+}
+
+test "numbers are grouped in threes" {
+    assert grouped(0) == "0"
+    assert grouped(999) == "999"
+    assert grouped(20_000) == "20,000"
+    assert grouped(1_000_050) == "1,000,050"
+}
+
+test "a narrow digit takes the room of a zero" {
+    let t = plain_type()
+    assert t.width(.Body, "111") == t.width(.Body, "000")
+    assert t.width(.Body, "abc") == 15.0
+}
+
+test "letters sit on whole pixels and spaces draw nothing" {
+    let quads: Vec<Quad> = []
+    plain_type().set(mut quads, .Body, "a b", 3.3, 20.2, WHITE)
+    assert quads.len() == 2
+    for q in quads {
+        assert std.f32.floor(q.x * 2.0) == q.x * 2.0
+        assert std.f32.floor(q.y * 2.0) == q.y * 2.0
+    }
+}
+
+test "stats settle twice a second" {
+    let s = Stats.new(20_000, 0)
+    for i in 1..=31u64 { s.tick(i * 16_666_667, 16.7, 2_000_000) }
+    assert s.fps > 59.0 && s.fps < 61.0
+    assert s.cpu_ms > 1.9 && s.cpu_ms < 2.1
+}
+
+test "time out of sight does not count" {
+    let s = Stats.new(20_000, 0)
+    s.rest(60_000_000_000)
+    for i in 1..=31u64 { s.tick(60_000_000_000 + i * 16_666_667, 16.7, 2_000_000) }
+    assert s.fps > 59.0 && s.fps < 61.0
+}
+
+test "a full panel fits its buffer and stays on the glass" {
+    let s = Stats.new(std.u64.MAX, 0)
+    for i in 1..=200u64 { s.tick(i * 100_000_000, 500.0, 90_000_000) }
+    assert s.history.len() == HISTORY
+    let quads: Vec<Quad> = []
+    lay_out(mut quads, plain_type(), s)
+    assert quads.len() <= QUADS
+    let glass = quads[0]
+    assert glass.kind == GLASS
+    for q in quads {
+        assert q.x >= glass.x && q.x + q.w <= glass.x + glass.w
+        assert q.y >= glass.y && q.y + q.h <= glass.y + glass.h
+    }
+}

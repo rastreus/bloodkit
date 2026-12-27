@@ -67,6 +67,18 @@ pub extern service Mac {
     @objc("modifierFlags") fn modifiers(e: Obj) -> u64
 }
 
+/// `MTLRegion`.
+@derive(Copy)
+@repr(C)
+pub struct Region {
+    pub x: u64 = 0
+    pub y: u64 = 0
+    pub z: u64 = 0
+    pub width: u64
+    pub height: u64
+    pub depth: u64 = 1
+}
+
 /// The same for Metal.
 pub extern service Metal {
     fn device() -> Option<Obj> = "MTLCreateSystemDefaultDevice"
@@ -109,6 +121,10 @@ pub extern service Metal {
     @objc("contents") fn contents(buffer: Obj) -> Obj
     fn copy_particles(to: Obj, @ptr from: [Particle], bytes: u64) -> Obj = "memcpy"
 
+    fn copy_quads(to: Obj, @ptr from: [Quad], bytes: u64) -> Obj = "memcpy"
+    @objc("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
+    fn write_texture(t: Obj, move at: Region, level: u64, pixels: Obj, row: u64)
+
     @objc("commandBuffer") fn commands(queue: Obj) -> Obj
     @objc("renderPassDescriptor") fn new_pass(c: objc.ObjcClass) -> Obj
     @objc("setTexture:") fn set_target(color: Obj, texture: Obj)
@@ -117,6 +133,7 @@ pub extern service Metal {
     @objc("renderCommandEncoderWithDescriptor:") fn encoder(commands: Obj, pass: Obj) -> Obj
     @objc("setRenderPipelineState:") fn use_pipeline(e: Obj, p: Obj)
     @objc("setVertexBuffer:offset:atIndex:") fn vertex_buffer(e: Obj, b: Obj, offset: u64, i: u64)
+    @objc("setFragmentBuffer:offset:atIndex:") fn fragment_buffer(e: Obj, b: Obj, offset: u64, i: u64)
     @objc("setFragmentTexture:atIndex:") fn fragment_texture(e: Obj, t: Obj, i: u64)
     @objc("setVertexBytes:length:atIndex:") fn vertex_frame(e: Obj, f: Frame, bytes: u64, i: u64)
     @objc("setFragmentBytes:length:atIndex:") fn fragment_frame(e: Obj, f: Frame, bytes: u64, i: u64)

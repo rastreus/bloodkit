@@ -10,7 +10,7 @@ const ESCAPE: u16 = 53
 const ON_SCREEN: u64 = 2
 
 pub fn main() -> u8 {
-    provide { Mac, Metal, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+    provide { Mac, Metal, CoreText, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
         run() catch {
             Broken { why } => {
                 std.sys.Stdio.eprintln("bloodkit: $why")
@@ -75,7 +75,7 @@ fn pump(app: Obj, patience: f64) -> bool needs { Mac } fails { Broken } {
 
 fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
 
-fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
+fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
     let limit = time_limit()?
     let app = Mac.shared(Mac.app_class())
     let _ = Mac.set_policy(app, 0)
@@ -94,7 +94,8 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
     let dots = scatter(PARTICLES, 1100.0, 720.0, start)
     let well = Well {}
     let before = start
-    let work: u64 = 0
+    let stats = Stats.new(PARTICLES, start)
+    let quads: Vec<Quad> = Vec.with_capacity(QUADS)
     let open = true
     while open {
         objc.with_autorelease_pool() {
@@ -103,6 +104,10 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
             let away = Mac.miniaturized(window) || Mac.hidden(app)
             if !Mac.visible(window) && !away { open = false }
             if limit is .Some(n) && seconds_since(start) >= n.to_f64() { open = false }
+            if !seen {
+                before = std.perf.now_ns()
+                stats.rest(before)
+            }
             if open && seen {
                 let size = Mac.frame(Mac.content(window)).size
                 let scale = Mac.scale(window)
@@ -119,7 +124,7 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
                 let inside = x >= 0.0 && y >= 0.0 && x <= width && y <= height
                 well.follow(x, y, inside, Mac.buttons(Mac.event_class()) & 1 != 0, dt)
                 step(mut dots, well, width, height, time, dt)
-                work += std.perf.now_ns() - now
+                lay_out(mut quads, gpu.type_, stats)
                 let frame = Frame {
                     width
                     height
@@ -129,7 +134,12 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
                     pull: well.pull
                     scale: scale.to_f32()
                 }
-                if gpu.draw(frame, dots) { frames += 1 }
+                let waited = gpu.waited
+                if gpu.draw(frame, dots, quads) {
+                    frames += 1
+                    let done = std.perf.now_ns()
+                    stats.tick(done, dt * 1000.0, done - now - (gpu.waited - waited))
+                }
             }
         }
     }
@@ -137,7 +147,7 @@ fn run() -> u8 needs { Mac, Metal, objc.AutoreleasePool, std.sys.Env, std.sys.St
     if limit is .Some(_) {
         let took = seconds_since(start)
         let rate = std.text.fmt_f64_fixed(frames.to_f64() / took, 1)
-        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f64_fixed(work.to_f64() / 1.0e6 / frames.to_f64(), 2)} ms physics")
+        std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f32_fixed(stats.cpu_ms, 2)} ms CPU")
     }
     0
 }

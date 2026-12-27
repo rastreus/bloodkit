@@ -20,6 +20,10 @@ Package {
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "type", "keyCode", "modifierFlags",
             "setMainMenu:", "addItem:", "setSubmenu:", "initWithTitle:action:keyEquivalent:",
             "sel_registerName", "objc_retain", "objc_release",
+            // Letters
+            "CTFontCreateUIFontForLanguage", "CTFontGetAscent", "CTFontGetDescent", "CTFontGetGlyphsForCharacters",
+            "CTFontGetAdvancesForGlyphs", "CTFontDrawGlyphs", "CGColorSpaceCreateDeviceGray", "CGBitmapContextCreate",
+            "CGBitmapContextGetData", "CGContextSetGrayFillColor", "CFRelease",
             // Metal
             "MTLCreateSystemDefaultDevice", "CAMetalLayer", "MTLRenderPassDescriptor", "MTLRenderPipelineDescriptor",
             "MTLTextureDescriptor", "setDevice:", "setPixelFormat:", "setDrawableSize:", "setContentsScale:",
@@ -29,13 +33,14 @@ Package {
             "setUsage:", "setStorageMode:", "newTextureWithDescriptor:", "nextDrawable", "texture", "commandBuffer",
             "renderPassDescriptor", "setTexture:", "setLoadAction:", "setStoreAction:",
             "renderCommandEncoderWithDescriptor:", "setRenderPipelineState:", "setFragmentTexture:atIndex:",
-            "newBufferWithLength:options:", "contents", "memcpy", "setVertexBuffer:offset:atIndex:",
+            "newBufferWithLength:options:", "contents", "memcpy", "setVertexBuffer:offset:atIndex:", "setFragmentBuffer:offset:atIndex:",
             "setBlendingEnabled:", "setSourceRGBBlendFactor:", "setSourceAlphaBlendFactor:",
             "setDestinationRGBBlendFactor:", "setDestinationAlphaBlendFactor:",
             "setVertexBytes:length:atIndex:", "setFragmentBytes:length:atIndex:",
             "drawPrimitives:vertexStart:vertexCount:instanceCount:", "endEncoding",
-            "presentDrawable:afterMinimumDuration:", "commit", "waitUntilCompleted", "status",
+            "presentDrawable:afterMinimumDuration:", "commit",
+            "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "waitUntilCompleted", "status",
         ]
-        macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore"] }
+        macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore", "CoreText", "CoreGraphics"] }
     }
 }

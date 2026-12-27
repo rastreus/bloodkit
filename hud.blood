@@ -1,0 +1,119 @@
+/// The glass panel: what it says and where. It comes out as a flat list of quads for the GPU.
+namespace bloodkit
+
+pub const GLASS: f32 = 0.0
+pub const SOLID: f32 = 1.0
+pub const LETTER: f32 = 2.0
+
+/// Room for the panel, its lines and every letter on it.
+pub const QUADS: u64 = 512
+/// Frame times the chart keeps.
+pub const HISTORY: u64 = 57
+
+@derive(Copy)
+@repr(C)
+pub struct Ink {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32
+}
+
+/// One rectangle in points. The vertex shader reads this layout as it is.
+@derive(Copy)
+@repr(C)
+pub struct Quad {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+    pub across: f32 = 0.0
+    pub down: f32 = 0.0
+    pub ink: Ink
+    pub kind: f32
+    pub radius: f32 = 0.0
+    pub pad_a: f32 = 0.0
+    pub pad_b: f32 = 0.0
+}
+
+const LEFT: f32 = 24.0
+const TOP: f32 = 46.0
+const WIDE: f32 = 268.0
+const TALL: f32 = 214.0
+const PAD: f32 = 20.0
+const CHART: f32 = 34.0
+/// The chart is this many milliseconds tall: two frames at 60 fps.
+const CHART_MS: f32 = 33.3
+
+const WHITE: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.95 }
+const SOFT: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.62 }
+const LINE: Ink = Ink { r: 1.0, g: 1.0, b: 1.0, a: 0.14 }
+const WARM: Ink = Ink { r: 1.0, g: 0.55, b: 0.42, a: 0.9 }
+
+/// What the panel reports. `cpu_ms` leaves out time spent waiting for the GPU or the display.
+pub struct Stats {
+    pub fps: f32 = 0.0
+    pub cpu_ms: f32 = 0.0
+    pub particles: u64
+    /// Milliseconds between frames, oldest first.
+    pub history: Vec<f32> = []
+    since: u64
+    frames: u64 = 0
+    cpu_ns: u64 = 0
+}
+
+pub fn Stats.new(particles: u64, now: u64) -> Stats { Stats { particles, since: now } }
+
+/// Counts a frame. The numbers change twice a second, so that they can be read.
+pub fn Stats.tick(mut s: Stats, now: u64, frame_ms: f32, cpu_ns: u64) {
+    if s.history.len() == HISTORY { let _ = s.history.remove(0) ?? 0.0 }
+    s.history.push(frame_ms)
+    s.frames += 1
+    s.cpu_ns += cpu_ns
+    let took = now - s.since
+    if took >= 500_000_000 {
+        s.fps = s.frames.to_f32() * 1.0e9 / took.to_f32()
+        s.cpu_ms = s.cpu_ns.to_f32() / 1.0e6 / s.frames.to_f32()
+        s.rest(now)
+    }
+}
+
+/// Starts counting afresh, so that time spent out of sight is not taken for slow frames.
+pub fn Stats.rest(mut s: Stats, now: u64) {
+    s.since = now
+    s.frames = 0
+    s.cpu_ns = 0
+}
+
+/// `20000` as `20,000`.
+pub fn grouped(n: u64) -> str {
+    if n < 1000 { return "$n" }
+    let rest = n % 1000
+    let zeros = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${grouped(n / 1000)},$zeros$rest"
+}
+
+fn row(t: Type, mut quads: Vec<Quad>, y: f32, label: str, value: str) {
+    t.set(mut quads, .Body, label, LEFT + PAD, y, SOFT)
+    t.set(mut quads, .Strong, value, LEFT + WIDE - PAD - t.width(.Strong, value), y, WHITE)
+}
+
+/// Lays the whole panel out again. There is nothing to keep in step with the last frame.
+pub fn lay_out(mut quads: Vec<Quad>, t: Type, s: Stats) {
+    quads.clear()
+    quads.push(Quad { x: LEFT, y: TOP, w: WIDE, h: TALL, ink: WHITE, kind: GLASS, radius: 24.0 })
+    t.set(mut quads, .Title, "BloodKit", LEFT + PAD, TOP + 38.0, WHITE)
+    t.set(mut quads, .Body, "Straight to Metal, all in Blood", LEFT + PAD, TOP + 57.0, SOFT)
+    quads.push(Quad { x: LEFT + PAD, y: TOP + 70.0, w: WIDE - 2.0 * PAD, h: 1.0, ink: LINE, kind: SOLID })
+    row(t, mut quads, TOP + 93.0, "Frames per second", std.text.fmt_f32_fixed(s.fps, 0))
+    row(t, mut quads, TOP + 115.0, "Particles", grouped(s.particles))
+    row(t, mut quads, TOP + 137.0, "CPU per frame", "${std.text.fmt_f32_fixed(s.cpu_ms, 1)} ms")
+    let floor = TOP + TALL - PAD
+    let pitch = (WIDE - 2.0 * PAD) / HISTORY.to_f32()
+    for i in 0..s.history.len() {
+        let tall = std.f32.clamp(s.history[i] / CHART_MS, 0.04, 1.0) * CHART
+        quads.push(Quad { x: LEFT + PAD + i.to_f32() * pitch, y: floor - tall, w: pitch - 1.5, h: tall, ink: WARM, kind: SOLID, radius: 1.2 })
+    }
+}

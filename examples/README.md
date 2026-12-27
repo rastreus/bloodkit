@@ -26,7 +26,8 @@ panel with [quads](../kit/panel.blood) and [atlas text](../kit/atlas.blood).
 Arena and Racing share [one layout file](game_scenes.blood) and
 [two backgrounds](backdrops.blood), built from the
 [game instruments](../kit/game.blood). They animate from the clock and take no
-input. The same two scenes run on [iOS Simulator](../docs/ios.md).
+input. Both pass `gpu.safe` to their layout, so the instruments stay below the window
+buttons. The same two scenes run on [iOS Simulator](../docs/ios.md).
 All five share the root package and work without the aurora demo sources.
 
 ## Check a build

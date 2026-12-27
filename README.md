@@ -74,6 +74,9 @@ are Simulator results on the Mac described below. Physical iOS devices are untes
 [BloodKit on iOS Simulator](docs/ios.md) covers the entry point, build, HUD components
 and measurement method.
 
+No separate app has shipped on the kit yet. [Using BloodKit from another app](docs/embedding.md)
+covers what an outside package can do today and what the renderer cannot carry.
+
 ## How it works
 
 All application logic is in Blood. Blood 0.0.25 can call Objective-C methods and C

@@ -39,7 +39,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 
 | Foundation | Responsibility |
 | --- | --- |
-| `kit/window.blood` | Window configuration, events, mouse, resize, visibility and frame callback |
+| `kit/window.blood` | Window configuration, events, mouse, resize, title-bar insets, visibility and frame callback |
 | `kit/stats.blood` | Half-second CPU and fps readings and frame interval ring |
 | `kit/gpu.blood` | Layer, shared buffers, targets, pipelines, pass encoding and completion |
 | `kit/shaders.blood` | Frame ABI, full-screen triangle, blur, bloom, glass and text shaders |
@@ -65,6 +65,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 
 The public guide is `README.md`. Its screenshot lives in `docs/screenshot.png`.
 The iOS route, commands and measurements live in [docs/ios.md](docs/ios.md).
+What a separate app can and cannot do with the kit lives in [docs/embedding.md](docs/embedding.md).
 Keep generated files under `build/` and local Blood caches out of commits.
 
 ## Use the foundation
@@ -78,6 +79,8 @@ Keep generated files under `build/` and local Blood caches out of commits.
    mutable renderer and a callback. The callback gets the renderer, stats,
    frame, mouse state and delta in seconds. Positions are in points from the
    top left. The harness resizes the targets and atlas before invoking the callback.
+   The frame runs under the title bar, so pass `gpu.safe` to `GameArea.fit`. Any new
+   host must set it each frame. Offscreen runs leave it at zero.
 3. Append `Panel.header`, `divider` and `row` to a reusable `Vec<Quad>` in paint
    order. Offsets are relative to the panel top. `Atlas.width` and `Atlas.set`
    measure and place text in points. Rebuild cached text when the scale changes.

@@ -107,8 +107,12 @@ stays on the center of the view when the safe insets are uneven. The procedural
 backgrounds are in [examples/backdrops.blood](../examples/backdrops.blood). Game values
 are animated from the clock and there is no touch input.
 
-The macOS versions share all of this with zero insets. See the
+The macOS versions share all of this. Both hosts report the covered edges in `gpu.safe`,
+from UIKit's safe area here and from the title bar on macOS. See the
 [examples](../examples/README.md).
+
+To draw from an app that already has its own host, read
+[Using BloodKit from another app](embedding.md).
 
 ## Measurements
 

@@ -209,8 +209,10 @@ the cached value, comparison and assignment alongside `cpu_ms` in `Hud` and
 Start from `examples/game_scenes.blood`. Arena and Racing run on macOS and iOS
 from the same layout, so change it once and check both.
 
-1. Call `GameArea.fit(width, height, safe)`. It returns `.None` when the insets
-   leave no room. Lay out in local units against `a.width` and `a.height`.
+1. Call `GameArea.fit(width, height, gpu.safe)`. Each host sets `gpu.safe` to the points
+   covered at each edge, by the title bar on macOS and by UIKit's safe area on iOS.
+   Passing `Insets {}` puts instruments under the window buttons. `fit` returns `.None`
+   when the insets leave no room. Lay out in local units against `a.width` and `a.height`.
 2. Append instruments from `kit/game.blood` in paint order.
 
    | Call | Inputs |
@@ -261,6 +263,28 @@ The iOS guide has the full table.
   `presentDrawable:afterMinimumDuration:`.
 - HUD CPU covers overlay layout and encoding, not the whole frame. Physical devices
   are untested. Report Simulator numbers as such.
+
+## Bring the kit to an existing game
+
+No game has shipped on BloodKit yet, so there is no finished integration to copy. A port
+of Strata, a SwiftUI game with a Blood core, stopped before any code changed. Read
+[Using BloodKit from another app](../../docs/embedding.md) for the trials, the manifest
+entry and the open questions. Check these first.
+
+1. **What draws the game?** A Metal `scene_fragment` or draws in the scene callback fit
+   today. A picture finished on the CPU does not. The scene pass adds bloom, a vignette,
+   grading and dither, and quads sample only the font atlas and the blur. Strata's 400 by
+   240 one-bit frame is this case. Prove one unaltered frame before porting anything else.
+2. **Who owns the view?** `run_window` and `ios/host.blood` are whole hosts. An app with
+   its own view passes a retained `CAMetalLayer` to `open_layer`, sets `display_link` if
+   one paces it, and sets `gpu.safe` and calls `gpu.resize` before each draw.
+   `ios/host.blood` is the worked example. The boundary with Swift would be one exported
+   Blood function that takes the layer. That much has been built as an iOS Simulator
+   static library, but never run.
+3. **What stays native?** Keep sheets, settings, haptics and accessibility in Swift.
+   Never add Swift or a native shim to this repository.
+
+Add to `kit/` only what a running consumer needs, with that consumer as the evidence.
 
 ## Verify before finishing
 

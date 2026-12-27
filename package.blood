@@ -11,6 +11,8 @@ Package {
     ffi: Ffi {
         symbols: [
             // UIKit scene and display link
+            "UIWindowSceneGeometryPreferencesIOS", "initWithInterfaceOrientations:", "requestGeometryUpdateWithPreferences:errorHandler:",
+            "NSProcessInfo", "processInfo", "arguments", "containsObject:", "safeAreaInsets", "clock_gettime_nsec_np",
             "bk_start", "bk_connect", "bk_tick", "bk_disconnect", "UIApplicationMain", "NSObject",
             "UIWindow", "UIViewController", "CADisplayLink", "NSRunLoop", "NSData", "NSThread", "NSConditionLock", "CATransaction",
             "objc_allocateClassPair", "objc_registerClassPair", "objc_getProtocol", "class_addProtocol",

@@ -48,6 +48,8 @@ pub struct Gpu {
     pass: RenderPass
     layer: Obj
     display_link: bool = false
+    measure_hud: bool = false
+    hud_encode_ns: u64 = 0
     library: Obj
     scene: Obj
     shrink: Obj
@@ -255,6 +257,9 @@ fn settle(mut g: Gpu, slot: u64) needs { Mac, Metal } {
     g.slots[slot].commands = .None
 }
 
+/// Darwin CLOCK_THREAD_CPUTIME_ID. Read only during a HUD measurement.
+fn thread_ns() -> u64 needs { Mac } { Mac.clock_ns(16) }
+
 /// Draw the full-screen scene, call overlay with the active encoder and a safe buffer slot,
 /// then composite bloom and the HUD. Returns false if no drawable is available.
 pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) -> bool needs { Mac, Metal } {
@@ -286,6 +291,7 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) 
     Metal.fragment_texture(screen, to.blur, 1)
     fill(screen, g.finish)
     if !quads.is_empty() {
+        let before = if g.measure_hud { thread_ns() } else { 0 }
         let panel = g.slots[slot].quads
         let parts = std.num.min(quads.len(), QUADS)
         let _ = Metal.copy_quads(panel.contents, quads, parts * std.mem.size_of<Quad>())
@@ -297,6 +303,7 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, quads: [Quad], overlay: (Obj, u64) -> ()) 
         // Both screen pipelines sample the blur at texture 1.
         Metal.fragment_texture(screen, g.letters, 0)
         Metal.draw(screen, SHAPE_STRIP, 0, 4, parts)
+        if g.measure_hud { g.hud_encode_ns += thread_ns() - before }
     }
     Metal.end(screen)
 

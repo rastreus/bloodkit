@@ -18,6 +18,7 @@ pub extern service Mac {
     @objc_class("NSMenu") fn menu_class() -> objc.ObjcClass
     @objc_class("NSMenuItem") fn item_class() -> objc.ObjcClass
 
+    fn clock_ns(clock_id: u32) -> u64 = "clock_gettime_nsec_np"
     fn retain(o: Obj) -> Obj = "objc_retain"
     fn release(o: Obj) = "objc_release"
     fn selector(name: std.ffi.CStr) -> objc.ObjcSel = "sel_registerName"

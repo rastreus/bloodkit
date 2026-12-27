@@ -14,6 +14,7 @@ case "$#:${1:-}" in
     *) echo "usage: sh ios/build.sh [clean]" >&2; exit 2 ;;
 esac
 app=build/ios/BloodKit.app
+rm -rf "$app"
 mkdir -p "$app"
 cp ios/Info.plist "$app/"
 # The native test linker roots all exports. Stage UIKit only for this target.
@@ -23,7 +24,7 @@ mkdir -p "$src/kit" "$src/ios"
 sed '/^    unloaded:/d; /^    entry:/d' package.blood > "$src/package.blood"
 cp package.lock "$src/"
 cp kit/*.blood "$src/kit/"
-cp ios/*.blood "$src/ios/"
+cp ios/*.blood examples/backdrops.blood examples/game_scenes.blood "$src/ios/"
 (
     cd "$src"
     blood check kit/*.blood ios/*.blood

@@ -2,7 +2,15 @@ namespace bloodkit
 
 extern service UIKit {
     fn run(argc: i32, argv: std.ffi.Ptr<std.ffi.CStr>, principal: Option<Obj>, delegate: Option<Obj>) -> i32 = "UIApplicationMain"
+    @objc_class("NSProcessInfo") fn process_class() -> objc.ObjcClass
+    @objc("processInfo") fn info(cls: objc.ObjcClass) -> Obj
+    @objc("arguments") fn args(info: Obj) -> Obj
+    @objc("containsObject:") fn contains(args: Obj, value: Obj) -> bool
+    @objc("safeAreaInsets") fn safe(view: Obj) -> EdgeInsets
     @objc_class("NSObject") fn object() -> objc.ObjcClass
+    @objc_class("UIWindowSceneGeometryPreferencesIOS") fn geometry() -> objc.ObjcClass
+    @objc("initWithInterfaceOrientations:") fn orientations(prefs: Obj, mask: u64) -> Obj
+    @objc("requestGeometryUpdateWithPreferences:errorHandler:") fn orient(scene: Obj, prefs: Obj, error: Option<Obj>)
     @objc_class("UIWindow") fn window() -> objc.ObjcClass
     @objc_class("UIViewController") fn controller() -> objc.ObjcClass
     @objc_class("CADisplayLink") fn display_link() -> objc.ObjcClass
@@ -76,12 +84,23 @@ fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(
 }
 "#
 
-@derive(Copy)
+/// UIEdgeInsets uses CGFloat (double on arm64), in this order.
+@derive(Copy, Eq)
+@repr(C)
+struct EdgeInsets {
+    top: f64 = 0.0
+    left: f64 = 0.0
+    bottom: f64 = 0.0
+    right: f64 = 0.0
+}
+
+@derive(Copy, Eq)
 @repr(C)
 struct Display {
     width: f64 = 0.0
     height: f64 = 0.0
     scale: f64 = 0.0
+    safe: EdgeInsets = EdgeInsets {}
 }
 
 @export("bk_connect")
@@ -95,6 +114,11 @@ pub fn ios_connect(owner: Obj, _cmd: objc.ObjcSel, scene: Obj, _session: Obj, _o
         let layer = Mac.make(Metal.layer_class())
         UIKit.add(UIKit.layer(view), layer)
         UIKit.show(w)
+        if flag(c"--landscape") {
+            let prefs = UIKit.orientations(Mac.alloc(UIKit.geometry()), 24) // UIInterfaceOrientationMaskLandscape
+            UIKit.orient(scene, prefs, .None)
+            Mac.release(prefs)
+        }
         let gate = Mac.make(UIKit.lock_class())
         let link = UIKit.link(UIKit.display_link(), owner, Mac.selector(c"tick:"))
         UIKit.rate(link, 60)
@@ -124,7 +148,10 @@ pub fn ios_tick(owner: Obj, _cmd: objc.ObjcSel, _link: Obj) {
         let rect = UIKit.bounds(view)
         if rect.size.width <= 0.0 || rect.size.height <= 0.0 { return }
         if !UIKit.offer(gate, EMPTY) { return }
-        let d = Display { width: rect.size.width, height: rect.size.height, scale: UIKit.scale(UIKit.traits(view)) }
+        let d = Display {
+            width: rect.size.width, height: rect.size.height
+            scale: UIKit.scale(UIKit.traits(view)), safe: UIKit.safe(view)
+        }
         if UIKit.bounds(layer).size != rect.size {
             let t = UIKit.transaction()
             UIKit.begin(t)
@@ -132,8 +159,11 @@ pub fn ios_tick(owner: Obj, _cmd: objc.ObjcSel, _link: Obj) {
             UIKit.frame(layer, rect)
             UIKit.commit(t)
         }
-        let data = UIKit.data(UIKit.data_class(), d, std.mem.size_of<Display>())
-        UIKit.attach(gate, Mac.selector(c"bkDisplay"), .Some(data), 1)
+        // Reuse the immutable snapshot until geometry or insets change.
+        if snapshot(gate) != .Some(d) {
+            let data = UIKit.data(UIKit.data_class(), d, std.mem.size_of<Display>())
+            UIKit.attach(gate, Mac.selector(c"bkDisplay"), .Some(data), 1)
+        }
         UIKit.signal(gate, READY)
     }
 }
@@ -172,15 +202,31 @@ pub fn ios_render(_owner: Obj, _cmd: objc.ObjcSel, gate: Obj) {
 fn receive(gate: Obj) -> Option<Display> needs { UIKit, Mac } {
     UIKit.wait(gate, READY)
     defer UIKit.signal(gate, EMPTY)
+    snapshot(gate)
+}
+
+fn snapshot(gate: Obj) -> Option<Display> needs { UIKit, Mac } {
     let .Some(data) = UIKit.read(gate, Mac.selector(c"bkDisplay")) else { return .None }
     let d = Display {}
     UIKit.copy(data, mut d, std.mem.size_of<Display>())
     .Some(d)
 }
 
+fn flag(name: std.ffi.CStr) -> bool needs { UIKit, Mac } {
+    let args = UIKit.args(UIKit.info(UIKit.process_class()))
+    UIKit.contains(args, Mac.string(Mac.string_class(), name))
+}
+
 fn render_loop(gate: Obj) needs { UIKit, Mac, Metal, CoreText, objc.AutoreleasePool } fails { Broken } {
     let .Some(layer) = UIKit.read(gate, Mac.selector(c"bkLayer")) else { return }
-    let gpu = open_layer(PROOF, Mac.retain(layer))?
+    let proof = flag(c"--proof")
+    let racing = flag(c"--racing")
+    let measure = flag(c"--measure")
+    let name = if proof { "Proof" } else if racing { "Racing" } else { "Arena" }
+    let source = if proof { PROOF } else if racing { RACING } else { ARENA }
+    let gpu = open_layer(source, Mac.retain(layer))?
+    let out: Vec<Quad> = Vec.with_capacity(QUADS)
+    let sample = Sample {}
     gpu.display_link = true
     defer Gpu.close(gpu)
     defer gpu.finish_all()
@@ -189,13 +235,23 @@ fn render_loop(gate: Obj) needs { UIKit, Mac, Metal, CoreText, objc.AutoreleaseP
         objc.with_autorelease_pool() {
             let w = (d.width * d.scale).to_u64()
             let h = (d.height * d.scale).to_u64()
+            let resized = gpu.width != w || gpu.height != h
             gpu.resize(w, h, d.scale)?
             let f = Frame {
                 width: d.width.to_f32(), height: d.height.to_f32(), scale: d.scale.to_f32()
                 time: (std.perf.now_ns() - start).to_f32() / 1.0e9, cursor_x: 0.0, cursor_y: 0.0, pull: 0.0
             }
-            let _ = gpu.draw(f, []) { _e, _i => () }
-            if gpu.turn % 120 == 1 { report("proof: $w x $h, ${gpu.turn} frames, ${gpu.errors} GPU errors") }
+            let safe = Insets { top: d.safe.top.to_f32(), left: d.safe.left.to_f32(),
+                                bottom: d.safe.bottom.to_f32(), right: d.safe.right.to_f32() }
+            let before = if gpu.measure_hud { thread_ns() } else { 0 }
+            if !proof { instruments(mut out, gpu.atlas, f, safe, racing) }
+            let layout = if gpu.measure_hud { thread_ns() - before } else { 0 }
+            if gpu.draw(f, out, { _e, _i => () }) {
+                if resized || gpu.turn == 1 {
+                    report("$name ${w}x$h safe ${safe.top} ${safe.left} ${safe.bottom} ${safe.right}, ${out.len()} quads")
+                }
+                if measure { sample.record(mut gpu, name, layout) }
+            }
         }
     }
 }

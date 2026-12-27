@@ -5,6 +5,10 @@ the app lifecycle, Blood lays out each frame and the same `kit/` renderer used o
 macOS draws it with Metal. There is no Swift, C or Objective-C source and no Xcode
 project.
 
+![Arena on an iPhone 17 simulator, with a radar, score, health, ammunition and crosshair](ios-iphone-arena.jpg)
+
+![Racing on an iPad Pro 11-inch simulator, with lap, position, lap time, radar and speed](ios-ipad-racing.jpg)
+
 Everything here was observed in Simulator on a Mac. Physical devices are untested.
 The build has no device target, provisioning or distribution signing.
 

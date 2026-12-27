@@ -241,13 +241,14 @@ fn render_loop(gate: Obj) needs { UIKit, Mac, Metal, CoreText, objc.AutoreleaseP
                 width: d.width.to_f32(), height: d.height.to_f32(), scale: d.scale.to_f32()
                 time: (std.perf.now_ns() - start).to_f32() / 1.0e9, cursor_x: 0.0, cursor_y: 0.0, pull: 0.0
             }
-            let safe = Insets { top: d.safe.top.to_f32(), left: d.safe.left.to_f32(),
+            gpu.safe = Insets { top: d.safe.top.to_f32(), left: d.safe.left.to_f32(),
                                 bottom: d.safe.bottom.to_f32(), right: d.safe.right.to_f32() }
             let before = if gpu.measure_hud { thread_ns() } else { 0 }
-            if !proof { instruments(mut out, gpu.atlas, f, safe, racing) }
+            if !proof { instruments(mut out, gpu.atlas, f, gpu.safe, racing) }
             let layout = if gpu.measure_hud { thread_ns() - before } else { 0 }
             if gpu.draw(f, out, { _e, _i => () }) {
                 if resized || gpu.turn == 1 {
+                    let safe = gpu.safe
                     report("$name ${w}x$h safe ${safe.top} ${safe.left} ${safe.bottom} ${safe.right}, ${out.len()} quads")
                 }
                 if measure { sample.record(mut gpu, name, layout) }

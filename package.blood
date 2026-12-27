@@ -28,7 +28,7 @@ Package {
             "alloc", "new", "stringWithUTF8String:", "UTF8String", "dateWithTimeIntervalSinceNow:",
             "initWithContentRect:styleMask:backing:defer:", "setTitle:", "setTitlebarAppearsTransparent:",
             "setTitleVisibility:", "setReleasedWhenClosed:", "setContentMinSize:", "center", "makeKeyAndOrderFront:",
-            "contentView", "setWantsLayer:", "setLayer:", "frame", "backingScaleFactor", "windowNumber",
+            "contentView", "contentLayoutRect", "setWantsLayer:", "setLayer:", "frame", "backingScaleFactor", "windowNumber",
             "isVisible", "isMiniaturized", "occlusionState", "mouseLocationOutsideOfEventStream", "pressedMouseButtons", "NSEvent",
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "type", "keyCode", "modifierFlags",
             "setMainMenu:", "addItem:", "setSubmenu:", "initWithTitle:action:keyEquivalent:",

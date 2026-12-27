@@ -59,6 +59,8 @@ pub struct Gpu {
     panel: Obj
     letters: Obj
     pub atlas: Atlas
+    /// Points the platform covers at each edge: a title bar, a notch or a home indicator.
+    pub safe: Insets = Insets {}
     /// Set by the first `resize`.
     targets: Option<Targets> = .None
     width: u64 = 0

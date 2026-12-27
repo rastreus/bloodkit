@@ -73,9 +73,20 @@ fn mouse_state(inside: bool) -> Mouse needs { Mac } {
     if Mac.buttons(Mac.event_class()) & 1 != 0 { .Pressed } else { .Over }
 }
 
+/// AppKit measures `clear` from the bottom left. Full screen hides the title bar and clears the top.
+fn title_insets(width: f64, height: f64, clear: objc.CgRect) -> Insets {
+    Insets {
+        top: std.num.max(height - clear.origin.y - clear.size.height, 0.0).to_f32()
+        left: std.num.max(clear.origin.x, 0.0).to_f32()
+        bottom: std.num.max(clear.origin.y, 0.0).to_f32()
+        right: std.num.max(width - clear.origin.x - clear.size.width, 0.0).to_f32()
+    }
+}
+
 fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
 
 /// The callback receives the frame in points and elapsed seconds. Return true after submission.
+/// The frame runs under the title bar. `gpu.safe` says how much of each edge to keep clear.
 pub fn run_window(config: WindowConfig, limit: Option<u64>, mut gpu: Gpu,
                   render: (mut Gpu, Stats, Frame, Mouse, f32) -> bool) -> u8
     needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
@@ -113,6 +124,7 @@ pub fn run_window(config: WindowConfig, limit: Option<u64>, mut gpu: Gpu,
                 let size = Mac.frame(view).size
                 let scale = Mac.scale(window)
                 gpu.resize((size.width * scale).to_u64(), (size.height * scale).to_u64(), scale)?
+                gpu.safe = title_insets(size.width, size.height, Mac.clear_area(window))
                 let now = std.perf.now_ns()
                 let dt = (now - before).to_f32() / 1.0e9
                 before = now

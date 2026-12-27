@@ -48,6 +48,7 @@ pub extern service Mac {
     @objc("center") fn center(w: Obj)
     @objc("makeKeyAndOrderFront:") fn show(w: Obj, sender: Option<Obj>)
     @objc("contentView") fn content(w: Obj) -> Obj
+    @objc("contentLayoutRect") fn clear_area(w: Obj) -> objc.CgRect
     @objc("setWantsLayer:") fn set_wants_layer(view: Obj, yes: bool)
     @objc("setLayer:") fn set_layer(view: Obj, layer: Obj)
     @objc("frame") fn frame(view: Obj) -> objc.CgRect

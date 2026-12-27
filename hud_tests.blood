@@ -173,6 +173,33 @@ test "game layout respects asymmetric safe areas and leaves earlier draws alone"
     }
 }
 
+test "a title bar insets only the top and full screen insets nothing" {
+    let bar = title_insets(960.0, 640.0, objc.CgRect.new(0.0, 0.0, 960.0, 608.0))
+    assert bar.top == 32.0 && bar.left == 0.0 && bar.bottom == 0.0 && bar.right == 0.0
+    let full = title_insets(960.0, 640.0, objc.CgRect.new(0.0, 0.0, 960.0, 640.0))
+    assert full.top == 0.0 && full.left == 0.0 && full.bottom == 0.0 && full.right == 0.0
+    let sides = title_insets(960.0, 640.0, objc.CgRect.new(10.0, 6.0, 930.0, 604.0))
+    assert sides.top == 30.0 && sides.left == 10.0 && sides.bottom == 6.0 && sides.right == 20.0
+}
+
+test "both game overlays clear a title bar down to the smallest window" {
+    let atlas = plain_atlas()
+    let out: Vec<Quad> = Vec.with_capacity(QUADS)
+    let sizes: Vec<(f32, f32)> = [(480.0, 360.0), (960.0, 640.0)]
+    for (w, h) in sizes {
+        let safe = title_insets(w.to_f64(), h.to_f64(), objc.CgRect.new(0.0, 0.0, w.to_f64(), h.to_f64() - 32.0))
+        for racing in [false, true] {
+            let f = Frame { width: w, height: h, time: 0.0, scale: 2.0, cursor_x: 0.0, cursor_y: 0.0, pull: 0.0 }
+            instruments(mut out, atlas, f, safe, racing)
+            assert out.len() > 30
+            for q in out {
+                assert q.y >= 32.0 && q.y + q.h <= h
+                assert q.x >= 0.0 && q.x + q.w <= w
+            }
+        }
+    }
+}
+
 test "both game overlays animate within the safe rectangle without growing the buffer" {
     let atlas = plain_atlas()
     let out: Vec<Quad> = Vec.with_capacity(QUADS)

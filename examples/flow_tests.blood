@@ -1,0 +1,16 @@
+namespace bloodkit.flow
+
+test "a press starts one new painting, even when held" {
+    let p = Painting {}
+    p.advance(.Over, 20.0)
+    assert p.strokes == 2440.0
+    let first = p.seed
+    p.advance(.Pressed, 0.1)
+    assert p.strokes == 16.0 && p.seed != first
+    let second = p.seed
+    p.advance(.Pressed, 0.1)
+    assert p.strokes == 32.0 && p.seed == second
+    p.advance(.Over, 0.1)
+    p.advance(.Pressed, 0.1)
+    assert p.strokes == 16.0 && p.seed != second
+}

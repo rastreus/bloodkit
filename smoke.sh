@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")"
 name=BloodKit
 case "${1:-}" in
-    plasma) name=$1; shift ;;
+    plasma|flow) name=$1; shift ;;
 esac
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

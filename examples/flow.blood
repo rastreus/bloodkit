@@ -1,0 +1,92 @@
+/// Flow paints a field of copper and turquoise trails on the kit's scene encoder.
+/// Click to clear and reseed. A seed and a stroke count preserve the painting
+/// across resizes without keeping a copy of the window's pixels.
+namespace bloodkit.flow
+
+const FLOW: str = r#"
+fragment float4 scene_fragment(Full in [[stage_in]], constant Frame &f [[buffer(0)]]) {
+    return float4(float3(.004, .009, .018) * (.8 + .4 * hash(in.at.xy)), 1.);
+}
+
+// Nearby particles follow similar paths. Change the phase to turn the currents.
+float2 current(float2 p, float phase) {
+    float angle = 2.6 * sin(5. * p.y + phase + sin(4. * p.x))
+                + 1.7 * cos(6. * p.x - phase + sin(5. * p.y));
+    return float2(cos(angle), sin(angle));
+}
+
+struct Trail { float4 at [[position]]; float3 ink; float side; };
+vertex Trail trail_vertex(uint i [[vertex_id]], uint n [[instance_id]], constant Frame &f [[buffer(0)]]) {
+    float2 key = float2(n, f.pull);
+    float2 p = float2(hash(key), hash(key + 17.)) - .5;
+    float hue = p.y + .5 + .15 * sin(8. * p.x);
+    p.x *= f.size.x / f.size.y;
+
+    // One strip per particle. Each pair of vertices straddles a point on
+    // the path. Clamp at the moving tip, leaving all earlier marks in place.
+    float step = min(float(i / 2), clamp(f.time - float(n), 0., 40.));
+    for (int j = 0; j < int(step); ++j) p += .011 * current(p, f.pull);
+    float2 along = current(p, f.pull);
+    p += .011 * fract(step) * along;
+    float side = (i & 1) ? 1. : -1.;
+    float taper = sin(3.14159 * step / 40.);
+    float width = .7 / f.scale + 1.7 * hash(key + 7.) * taper;
+    float2 at = p * f.size.y + float2(-along.y, along.x) * width * side;
+
+    float3 ink = mix(float3(.06, .85, 1.), float3(1., .25, .06), smoothstep(.4, .6, hue));
+    if (hash(key + 31.) > .94) ink = float3(2., 1.5, .7);
+    return { float4(at / f.size * float2(2, -2), 0, 1), ink * taper, side };
+}
+fragment float4 trail_fragment(Trail in [[stage_in]]) {
+    return float4(.18 * in.ink * (1. - abs(in.side)), 0.);
+}
+"#
+
+@derive(Copy)
+struct Painting {
+    seed: f32 = 1.0
+    strokes: f32 = 0.0
+    down: bool = false
+}
+
+fn Painting.advance(mut p: Painting, mouse: bloodkit.Mouse, dt: f32) {
+    let pressed = mouse == .Pressed
+    if pressed && !p.down {
+        p.seed += 2.4
+        p.strokes = 0.0
+    }
+    p.down = pressed
+    // Allow the last of 2,400 trails to finish its 40 steps.
+    p.strokes = std.f32.min(2440.0, p.strokes + 160.0 * dt)
+}
+
+pub fn main() -> u8 {
+    provide { bloodkit.Example } {
+        try {
+            objc.with_autorelease_pool() {
+                let gpu = bloodkit.Gpu.open(FLOW)?
+                defer bloodkit.Gpu.close(gpu)
+                let trails = bloodkit.pipeline(gpu.device, gpu.library, "trail_vertex", "trail_fragment", bloodkit.FORMAT_LIGHT, .Add)?
+                defer bloodkit.Mac.release(trails)
+                let paint = Painting {}
+                bloodkit.frames(mut gpu, "Flow") { renderer, _stats, input, mouse, dt =>
+                    paint.advance(mouse, dt)
+                    // The trail shader reads the stroke clock and seed from two Frame uniforms.
+                    let frame = bloodkit.Frame { time: paint.strokes, pull: paint.seed, ..input }
+                    renderer.draw(frame, []) { encoder, _slot =>
+                        bloodkit.Metal.use_pipeline(encoder, trails)
+                        bloodkit.Metal.vertex_frame(encoder, frame, std.mem.size_of<bloodkit.Frame>(), 0)
+                        let count = std.num.min(paint.strokes.to_u64(), 2400)
+                        // Two vertices at the start and after each of 40 steps.
+                        bloodkit.Metal.draw(encoder, bloodkit.SHAPE_STRIP, 0, 82, count)
+                    }
+                }?
+            }
+        } catch {
+            bloodkit.Broken { why } => {
+                std.sys.Stdio.eprintln("Flow: $why")
+                1
+            }
+        }
+    }
+}

@@ -49,9 +49,9 @@ test "stalls and a cursor on top of a particle leave numbers finite" {
 
 test "a cursor that leaves lets go where it left" {
     let w = Well {}
-    for _ in 0..120u64 { w.follow(300.0, 200.0, true, false, DT) }
+    for _ in 0..120u64 { w.follow(300.0, 200.0, .Over, DT) }
     assert w.pull > 0.95
-    for _ in 0..240u64 { w.follow(-50.0, 900.0, false, false, DT) }
+    for _ in 0..240u64 { w.follow(-50.0, 900.0, .Away, DT) }
     assert w.x == 300.0 && w.y == 200.0
     assert w.pull < 0.05
 }

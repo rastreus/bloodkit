@@ -143,5 +143,7 @@ pub extern service Metal {
     @objc("presentDrawable:afterMinimumDuration:") fn present(commands: Obj, drawable: Obj, seconds: f64)
     @objc("commit") fn commit(commands: Obj)
     @objc("waitUntilCompleted") fn wait(commands: Obj)
+    @objc("GPUStartTime") fn gpu_start(commands: Obj) -> f64
+    @objc("GPUEndTime") fn gpu_end(commands: Obj) -> f64
     @objc("status") fn status(commands: Obj) -> u64
 }

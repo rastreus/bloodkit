@@ -21,12 +21,16 @@ pub fn main() -> u8 {
 }
 
 /// `--seconds N` closes the app after N seconds and says how it went.
-fn time_limit() -> Option<u64> needs { std.sys.Env } fails { Broken } {
+@derive(Copy)
+enum Mode { Interactive, Timed(u64), Profile }
+
+fn mode() -> Mode needs { std.sys.Env } fails { Broken } {
     let args = std.os.args()
-    if args.len() == 0 { return .None }
-    if args.len() != 2 || args[0] != "--seconds" { fail Broken { why: "usage: bloodkit [--seconds N]" } }
+    if args.len() == 0 { return .Interactive }
+    if args.len() == 1 && args[0] == "--profile" { return .Profile }
+    if args.len() != 2 || args[0] != "--seconds" { fail Broken { why: "usage: bloodkit [--seconds N | --profile]" } }
     let n = std.num.parse_u64(args[1]) catch { _ => fail Broken { why: "--seconds takes a whole number" } }
-    .Some(n)
+    .Timed(n)
 }
 
 /// Command-Q comes from the menu, so there is a menu.
@@ -81,7 +85,8 @@ fn mouse_state(inside: bool) -> Mouse needs { Mac } {
 fn seconds_since(start: u64) -> f64 { (std.perf.now_ns() - start).to_f64() / 1.0e9 }
 
 fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, std.sys.Stdio } fails { Broken } {
-    let limit = time_limit()?
+    let limit = mode()?
+    if limit is .Profile { return objc.with_autorelease_pool() { measure()? } }
     let app = Mac.shared(Mac.app_class())
     let _ = Mac.set_policy(app, 0)
     let gpu = objc.with_autorelease_pool() { Gpu.open()? }
@@ -92,7 +97,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
         Mac.activate(app, true)
         w
     }
-    if limit is .Some(_) { std.sys.Stdio.eprintln("window ${Mac.number(window)}") }
+    if limit is .Timed(_) { std.sys.Stdio.eprintln("window ${Mac.number(window)}") }
 
     let start = std.perf.now_ns()
     let frames: u64 = 0
@@ -108,7 +113,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
             open = pump(app, if seen { 0.0 } else { 0.25 })?
             let away = Mac.miniaturized(window) || Mac.hidden(app)
             if !Mac.visible(window) && !away { open = false }
-            if limit is .Some(n) && seconds_since(start) >= n.to_f64() { open = false }
+            if limit is .Timed(n) && seconds_since(start) >= n.to_f64() { open = false }
             if !seen {
                 before = std.perf.now_ns()
                 stats.rest(before)
@@ -149,7 +154,7 @@ fn run() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Env, 
         }
     }
     gpu.finish_all()
-    if limit is .Some(_) {
+    if limit is .Timed(_) {
         let took = seconds_since(start)
         let rate = std.text.fmt_f64_fixed(frames.to_f64() / took, 1)
         std.sys.Stdio.eprintln("$frames frames in ${std.text.fmt_f64_fixed(took, 1)} s, $rate fps, ${gpu.errors} GPU errors, ${std.text.fmt_f32_fixed(stats.cpu_ms, 2)} ms CPU")

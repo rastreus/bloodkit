@@ -1,0 +1,63 @@
+/// Fixed workload for comparing revisions, independent of window visibility and display pacing.
+namespace bloodkit
+
+const WARMUP: u64 = 60
+const SAMPLES: u64 = 600
+
+fn measure() -> u8 needs { Mac, Metal, CoreText, objc.AutoreleasePool, std.sys.Stdio } fails { Broken } {
+    let gpu = Gpu.open()?
+    gpu.resize(2200, 1440, 2.0)?
+    let color = texture(gpu.device, FORMAT_SCREEN, gpu.width, gpu.height, USAGE_TARGET, STORAGE_PRIVATE)?
+    defer Mac.release(color)
+    gpu.offscreen = .Some(color)
+    let dots = scatter(PARTICLES, 1100.0, 720.0, 7)
+    let well = Well {}
+    let stats = Stats.new(PARTICLES, 0)
+    let quads: Vec<Quad> = Vec.with_capacity(QUADS)
+    let dt = (1.0 / TARGET_FPS).to_f32()
+    let start = std.perf.now_ns()
+    let allocs = std.perf.heap_allocs()
+    for i in 0..(WARMUP + SAMPLES) {
+        if i == WARMUP {
+            gpu.finish_all()
+            gpu.samples = 0
+            gpu.gpu_seconds = 0.0
+            gpu.waited = 0
+            allocs = std.perf.heap_allocs()
+            start = std.perf.now_ns()
+        }
+        objc.with_autorelease_pool() {
+            let now = std.perf.now_ns()
+            let waited = gpu.waited
+            let time = i.to_f32() * dt
+            well.follow(550.0, 360.0, .Over, dt)
+            step(mut dots, well, 1100.0, 720.0, time, dt)
+            lay_out(mut quads, gpu.type_, stats)
+            let frame = Frame {
+                width: 1100.0, height: 720.0, scale: 2.0, time
+                cursor_x: well.x, cursor_y: well.y, pull: well.pull
+            }
+            if !gpu.draw(frame, dots, quads) { fail Broken { why: "no offscreen target" } }
+            // Serialize submissions so command buffer intervals cannot overlap.
+            let submitted = std.perf.now_ns()
+            gpu.finish_all()
+            gpu.waited += std.perf.now_ns() - submitted
+            stats.tick((i + 1) * 16_666_667, dt * 1000.0, std.perf.now_ns() - now - (gpu.waited - waited))
+        }
+    }
+    let cpu = std.perf.now_ns() - start - gpu.waited
+    gpu.finish_all()
+    let elapsed = std.perf.now_ns() - start
+    let allocations = std.perf.heap_allocs() - allocs
+    let n = SAMPLES.to_f64()
+    let frame_ms = elapsed.to_f64() / n / 1.0e6
+    std.sys.Stdio.eprintln("$SAMPLES offscreen frames, $PARTICLES particles, 2200x1440, ${std.text.fmt_f64_fixed(frame_ms, 3)} ms/frame serialized")
+    std.sys.Stdio.eprintln("${std.text.fmt_f64_fixed(cpu.to_f64() / n / 1.0e6, 3)} ms CPU/frame, $allocations Blood heap allocations")
+    if gpu.samples == SAMPLES {
+        std.sys.Stdio.eprintln("${std.text.fmt_f64_fixed(gpu.gpu_seconds * 1000.0 / n, 3)} ms GPU/frame")
+    } else {
+        std.sys.Stdio.eprintln("GPU timing unavailable (${gpu.samples}/$SAMPLES samples)")
+    }
+    std.sys.Stdio.eprintln("${gpu.errors} GPU errors")
+    if gpu.errors == 0 { 0 } else { 1 }
+}

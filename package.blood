@@ -40,6 +40,7 @@ Package {
             "drawPrimitives:vertexStart:vertexCount:instanceCount:", "endEncoding",
             "presentDrawable:afterMinimumDuration:", "commit",
             "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "waitUntilCompleted", "status",
+            "GPUStartTime", "GPUEndTime",
         ]
         macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore", "CoreText", "CoreGraphics"] }
     }

@@ -62,6 +62,10 @@ pub struct Gpu {
     height: u64 = 0
     slots: Vec<Slot>
     turn: u64 = 0
+    /// Only the profiler redirects presentation and reads GPU timestamps.
+    offscreen: Option<Obj> = .None
+    gpu_seconds: f64 = 0.0
+    samples: u64 = 0
     pub errors: u64 = 0
     /// Nanoseconds spent waiting for the GPU or the display.
     pub waited: u64 = 0
@@ -212,6 +216,14 @@ fn settle(mut g: Gpu, slot: u64) needs { Mac, Metal } {
     let .Some(old) = g.slots[slot].commands else { return }
     Metal.wait(old)
     if Metal.status(old) == STATUS_ERROR { g.errors += 1 }
+    if g.offscreen is .Some(_) {
+        let start = Metal.gpu_start(old)
+        let end = Metal.gpu_end(old)
+        if start > 0.0 && end > start {
+            g.gpu_seconds += end - start
+            g.samples += 1
+        }
+    }
     Mac.release(old)
     g.slots[slot].commands = .None
 }
@@ -222,9 +234,11 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle], quads: [Quad]) -> bool n
     let slot = g.turn % IN_FLIGHT
     let asked = std.perf.now_ns()
     settle(mut g, slot)
-    let given = Metal.drawable(g.layer)
+    let given: Option<Obj> = if g.offscreen is .Some(_) { .None } else { Metal.drawable(g.layer) }
     g.waited += std.perf.now_ns() - asked
-    let .Some(drawable) = given else { return false }
+    let output = if given is .Some(drawable) { Metal.texture(drawable) }
+                 else if g.offscreen is .Some(color) { color }
+                 else { return false }
     let shared = g.slots[slot].dots
     let count = std.num.min(dots.len(), PARTICLES)
     let _ = Metal.copy_particles(Metal.contents(shared), dots, count * std.mem.size_of<Particle>())
@@ -245,7 +259,7 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle], quads: [Quad]) -> bool n
     copy(commands, g.blur_x, to.blur, to.small, f)
     copy(commands, g.blur_y, to.small, to.blur, f)
 
-    let screen = pass(commands, Metal.texture(drawable))
+    let screen = pass(commands, output)
     Metal.fragment_texture(screen, to.scene, 0)
     Metal.fragment_texture(screen, to.blur, 1)
     fill(screen, g.finish, f)
@@ -258,7 +272,7 @@ pub fn Gpu.draw(mut g: Gpu, f: Frame, dots: [Particle], quads: [Quad]) -> bool n
     Metal.draw(screen, SHAPE_STRIP, 0, 4, parts)
     Metal.end(screen)
 
-    Metal.present(commands, drawable, 1.0 / TARGET_FPS)
+    if given is .Some(drawable) { Metal.present(commands, drawable, 1.0 / TARGET_FPS) }
     Metal.commit(commands)
     g.slots[slot].commands = .Some(commands)
     g.turn += 1

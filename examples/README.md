@@ -12,6 +12,13 @@ Quit with Escape or Command-Q.
 | [Arena](arena.blood) | Watch a shooter HUD with a radar, crosshair, health, stamina and score. | `sh build.sh arena` | `open build/arena.app` |
 | [Racing](racing.blood) | Watch a racing HUD with lap, position, lap time, radar, speed and boost. | `sh build.sh racing` | `open build/racing.app` |
 
+| Plasma | Flow | Controls |
+| --- | --- | --- |
+| ![Plasma's rainbow contours filling the window](../docs/plasma.png) | ![Flow's turquoise and copper trails on a dark background](../docs/flow.png) | ![Controls' glass panel beside a glowing eight-petal rosette](../docs/controls.png) |
+
+Each picture is a window captured during a
+[visible run](../docs/verification-2026-12-27.md) on December 27, 2026.
+
 Start with Plasma. [Shared startup](window.blood) opens the renderer and
 passes the frame callback to the [window loop](../kit/window.blood). Flow
 opens its own renderer to add a second pipeline. Controls draws its entire

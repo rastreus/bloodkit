@@ -30,7 +30,7 @@ body {
   font: 1rem/1.55 system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, p, dl, dd, pre { margin: 0; }
+h1, h2, p, dl, dd, pre, figure { margin: 0; }
 h1, h2, dd, header, .actions { color: var(--ink); }
 h2 { font-size: 2rem; letter-spacing: -.045em; line-height: 1.2; }
 a { color: inherit; text-underline-offset: .2em; text-decoration-color: var(--muted); }
@@ -97,11 +97,35 @@ dd small { font-size: .58em; font-weight: 450; letter-spacing: -.02em; color: va
 .measurements a { margin-left: .5rem; color: var(--text); font-weight: 550; }
 .measurements a:hover { color: var(--accent); }
 
+#examples, #simulator { padding-top: 4rem; }
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.heading a { font-size: .94rem; font-weight: 550; }
+.heading + p { max-width: 68ch; margin: 1rem 0 1.75rem; }
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+/* Match the landscape captures' heights without cropping either HUD. */
+#simulator .gallery { grid-template-columns: 3fr 2fr; }
+figcaption { margin-top: .85rem; font-size: .96rem; }
+figcaption a { color: var(--ink); font-size: 1.14rem; font-weight: 600; letter-spacing: -.02em; }
+figcaption a::after { font-size: .8em; }
+figcaption p { margin-top: .2rem; }
+
 #quickstart {
   display: grid;
   grid-template-columns: 2fr 3fr;
   gap: 8%;
   padding-block: 4rem;
+  margin-top: 4rem;
+  border-top: 1px solid var(--line);
 }
 #quickstart p { margin-top: 1rem; }
 pre {
@@ -125,6 +149,9 @@ footer p:last-child { white-space: nowrap; }
   dl div:nth-child(odd) { border-left: 0; padding-left: 0; }
   dl div:nth-child(even) { padding-left: 15%; }
   .measurements a { display: table; margin: .4rem 0 0; }
+  #examples, #simulator { padding-top: 3rem; }
+  .gallery, #simulator .gallery { grid-template-columns: 1fr; gap: 2rem; }
+  #quickstart { margin-top: 3rem; }
   footer { flex-direction: column; align-items: start; gap: 1rem; }
 }
 @media (max-width: 32rem) {
@@ -133,4 +160,7 @@ footer p:last-child { white-space: nowrap; }
   .brand { font-size: 1.15rem; gap: .25rem; }
   .brand img { width: 1.2rem; height: auto; }
   pre { padding: 1rem; font-size: .83rem; }
+}
+@media (max-width: 24rem) {
+  nav a[href="#quickstart"] { display: none; }
 }

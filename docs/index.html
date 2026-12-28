@@ -13,6 +13,7 @@
   <header>
     <a class="brand" href="./"><img src="drop.svg" width="25" height="28" alt="">BloodKit</a>
     <nav aria-label="Main">
+      <a href="#examples">Examples</a>
       <a href="#quickstart">Quickstart</a>
       <a class="out" href="https://github.com/rastreus/bloodkit">GitHub</a>
     </nav>
@@ -44,6 +45,78 @@
       </dl>
       <p>M3 Max · Build times include signing · 12-second window run
         <a class="out" href="https://github.com/rastreus/bloodkit#frame-performance">Method</a></p>
+    </section>
+
+    <section id="examples">
+      <div class="heading">
+        <h2>macOS examples</h2>
+        <a class="out" href="https://github.com/rastreus/bloodkit/tree/main/examples">Build the examples</a>
+      </div>
+      <p>AppKit supplies the window and events. Blood lays out the UI.
+        Metal draws it all in one layer, without SwiftUI controls or AppKit subviews.</p>
+      <div class="gallery">
+        <figure>
+          <a class="capture" href="plasma.png">
+            <img loading="lazy" src="plasma.png" width="960" height="640"
+                 alt="Rainbow contours in the Plasma shader">
+          </a>
+          <figcaption>
+            <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/examples/plasma.blood">Plasma</a>
+            <p>Move the pointer to bend the waves.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a class="capture" href="flow.png">
+            <img loading="lazy" src="flow.png" width="960" height="640"
+                 alt="Turquoise and copper particle trails in Flow">
+          </a>
+          <figcaption>
+            <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/examples/flow.blood">Flow</a>
+            <p>Watch 2,400 trails build up. Click to reseed.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a class="capture" href="controls.png">
+            <img loading="lazy" src="controls.png" width="960" height="640"
+                 alt="Glass controls beside a glowing eight-petal rosette">
+          </a>
+          <figcaption>
+            <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/examples/controls.blood">Controls</a>
+            <p>Drag the slider to change the petal count.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="simulator">
+      <div class="heading">
+        <h2>Game HUDs</h2>
+        <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/docs/ios.md">iOS guide</a>
+      </div>
+      <p>Arena and Racing share their layouts across macOS and iOS Simulator.
+        Each frame rate below covers 600 frames in Simulator on an M3 Max. Physical devices are untested.</p>
+      <div class="gallery">
+        <figure>
+          <a class="capture" href="ios-iphone-arena.jpg">
+            <img loading="lazy" src="ios-iphone-arena.jpg" width="1311" height="603"
+                 alt="Arena with a radar, crosshair and health meter on iPhone Simulator">
+          </a>
+          <figcaption>
+            <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/examples/arena.blood">Arena</a>
+            <p>iPhone 17 Simulator · 60.01 fps</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a class="capture" href="ios-ipad-racing.jpg">
+            <img loading="lazy" src="ios-ipad-racing.jpg" width="1210" height="834"
+                 alt="Racing with lap, position, radar and speed on iPad Simulator">
+          </a>
+          <figcaption>
+            <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/examples/racing.blood">Racing</a>
+            <p>iPad Pro 11-inch (M5) Simulator · 60.00 fps</p>
+          </figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="quickstart">

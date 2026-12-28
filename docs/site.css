@@ -31,6 +31,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, p, dl, dd, pre, figure { margin: 0; }
+p { text-wrap: pretty; }
 h1, h2, dd, header, .actions { color: var(--ink); }
 h2 { font-size: 2rem; letter-spacing: -.045em; line-height: 1.2; }
 a { color: inherit; text-underline-offset: .2em; text-decoration-color: var(--muted); }
@@ -118,6 +119,7 @@ figcaption { margin-top: .85rem; font-size: .96rem; }
 figcaption a { color: var(--ink); font-size: 1.14rem; font-weight: 600; letter-spacing: -.02em; }
 figcaption a::after { font-size: .8em; }
 figcaption p { margin-top: .2rem; }
+#simulator figcaption p { text-wrap: balance; }
 
 #quickstart {
   display: grid;

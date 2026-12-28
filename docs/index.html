@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>BloodKit — Direct to Metal in Blood 🩸</title>
+  <meta name="description" content="A native macOS demo written entirely in Blood. Metal draws the aurora, 20,000 particles and every letter on the glass. Includes game HUDs for iOS Simulator.">
+  <link rel="icon" href="drop.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="drop.svg" width="25" height="28" alt="">BloodKit</a>
+    <nav aria-label="Main">
+      <a href="#quickstart">Quickstart</a>
+      <a class="out" href="https://github.com/rastreus/bloodkit">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">Direct to Metal<br>in <em>Blood</em> <span aria-hidden="true">🩸</span></h1>
+        <p>A native macOS demo written entirely in <a href="https://blood-lang.org">Blood</a>.
+          Metal draws the aurora, 20,000 particles and every letter on the glass.</p>
+        <div class="actions">
+          <a class="primary" href="#quickstart">Run locally <span aria-hidden="true">↓</span></a>
+          <a class="out" href="https://github.com/rastreus/bloodkit/blob/main/skills/bloodkit/SKILL.md">Agent skill</a>
+        </div>
+      </div>
+      <a class="capture" href="screenshot.png">
+        <img src="screenshot.png" width="1100" height="720" fetchpriority="high"
+             alt="A ring of particles beneath a pink and teal aurora, with a frosted glass performance panel">
+      </a>
+    </section>
+
+    <section class="measurements" aria-label="Mac measurements">
+      <dl>
+        <div><dt>Executable</dt><dd>269,408 <small>bytes</small></dd></div>
+        <div><dt>Clean build</dt><dd>0.99 <small>s</small></dd></div>
+        <div><dt>One-line rebuild</dt><dd>0.58 <small>s</small></dd></div>
+        <div><dt>Visible window</dt><dd>59.1 <small>fps</small></dd></div>
+      </dl>
+      <p>M3 Max · Build times include signing · 12-second window run
+        <a class="out" href="https://github.com/rastreus/bloodkit#frame-performance">Method</a></p>
+    </section>
+
+    <section id="quickstart">
+      <div>
+        <h2>Quickstart</h2>
+        <p>Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and
+          <a href="https://blood-lang.org">Blood&nbsp;0.0.25</a>.</p>
+        <p>Clone <a href="https://github.com/rastreus/bloodkit">BloodKit</a> and run these commands from the repository root.</p>
+      </div>
+      <div>
+        <pre><code>sh build.sh
+open build/BloodKit.app</code></pre>
+        <p>Move the cursor to gather a ring. Hold the mouse button to scatter it. Press Escape to quit.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Oskar Groth’s <a href="https://github.com/OskarGroth/ZeroKit">ZeroKit</a> inspired BloodKit.
+      BloodKit independently reimagines
+      <a href="https://oskargroth.com/blog/zerokit-metal-ui">his approach</a> in Blood.
+      It is not a port and has no affiliation with Groth or ZeroKit.</p>
+    <p>Russell Dillin · <a href="https://github.com/rastreus/bloodkit/blob/main/LICENSE">MIT</a></p>
+  </footer>
+</body>
+</html>

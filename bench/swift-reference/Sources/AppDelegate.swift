@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.makeFirstResponder(view)
         NSApp.activate()
         self.window = window
+        pauseWhileHidden()
 
         if let limit {
             printError("window \(window.windowNumber)")
@@ -41,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
+        pauseWhileHidden()
+    }
+
+    private func pauseWhileHidden() {
         view.isPaused = window?.occlusionState.contains(.visible) != true
     }
 

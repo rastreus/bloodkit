@@ -27,5 +27,6 @@ if [ "$name" != BloodKit ]; then
     plutil -replace CFBundleName -string "$name" "$app/Contents/Info.plist"
     plutil -replace CFBundleIdentifier -string "com.rastreus.bloodkit.$name" "$app/Contents/Info.plist"
 fi
-blood "$@" build "$entry" -o "$app/Contents/MacOS/bloodkit"
+# The linker drops unused runtime code and does the vectorizing that --opt 1 leaves out.
+blood "$@" build "$entry" --opt 1 --lto thin -o "$app/Contents/MacOS/bloodkit"
 codesign --force --sign - "$app"

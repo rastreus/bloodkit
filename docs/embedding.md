@@ -86,3 +86,14 @@ unmarked until an app has used them and settled their shape.
 - Blood refuses a Git remote redirected by configuration. To try a commit that is not on
   GitHub, use a `file://` URL to a clone. The hash is the same for either URL.
 - Set `gpu.safe` from the view's safe-area insets if you draw a HUD. `Picture` has no insets.
+
+## Draw a custom one-bit overlay
+
+Blood Lid centres the dots in a square and colours them in a single pass.
+For a host like this that owns the pass, call
+`fullscreen_pipeline(device, source, "tint", format)?`. Supply Metal source
+defining a fragment named `tint` with `Full in [[stage_in]]`. The kit adds the
+shared prelude and pairs it with `full_vertex` using replacement blending.
+Match the target pixel format, bind your own parameters and bits, call
+`fill(encoder, state)` and release the state with `Mac.release` when done.
+Use `Picture` for plain one-bit presentation.

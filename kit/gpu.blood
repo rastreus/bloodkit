@@ -88,6 +88,15 @@ fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
     Mac.utf8(Metal.describe(e)).to_str() ?? "Metal's reason is not UTF-8"
 }
 
+/// Compile a replacement fragment pass over the shared full-screen triangle.
+/// Supply the fragment source without SHARED and release the returned state with Mac.release.
+pub fn fullscreen_pipeline(device: Obj, source: str, fragment: str, format: u64) -> Obj needs { Mac, Metal } fails { Broken } {
+    let error: Option<Obj> = .None
+    let .Some(library) = Metal.library(device, text("$SHARED$source")?, .None, mut error) else { fail Broken { why: reason(error) } }
+    defer Mac.release(library)
+    pipeline(device, library, "full_vertex", fragment, format, .Replace)?
+}
+
 fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend: Blend) -> Obj needs { Mac, Metal } fails { Broken } {
     let .Some(v) = Metal.function(library, text(vert)?) else { fail Broken { why: "no shader $vert" } }
     defer Mac.release(v)

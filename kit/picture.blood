@@ -50,9 +50,8 @@ pub fn Picture.open(layer: Obj, width: u32, height: u32, row: u32) -> Picture ne
     let .Some(device) = Metal.device() else { fail Broken { why: "no Metal device" } }
     Metal.set_device(layer, device)
     Metal.set_format(layer, FORMAT_SCREEN)
-    let error: Option<Obj> = .None
-    let .Some(library) = Metal.library(device, text("$SHARED$PICTURE_SHADER")?, .None, mut error) else { fail Broken { why: reason(error) } }
-    defer Mac.release(library)
+    let state = fullscreen_pipeline(device, PICTURE_SHADER, "picture_fragment", FORMAT_SCREEN)?
+    errdefer Mac.release(state)
     let plates: Vec<Plate> = Vec.with_capacity(IN_FLIGHT)
     for _ in 0..IN_FLIGHT { plates.push(Plate { bits: buffer(device, (row * height).to_u64())? }) }
     Picture {
@@ -60,7 +59,7 @@ pub fn Picture.open(layer: Obj, width: u32, height: u32, row: u32) -> Picture ne
         queue: Metal.queue(device)
         pass: RenderPass.new()
         layer
-        pipeline: pipeline(device, library, "full_vertex", "picture_fragment", FORMAT_SCREEN, .Replace)?
+        pipeline: state
         sheet: Sheet { width, height, row }
         plates
     }

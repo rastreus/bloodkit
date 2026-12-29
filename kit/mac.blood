@@ -116,8 +116,6 @@ pub extern service Metal {
     @objc("colorAttachments") fn colors(o: Obj) -> Obj
     @objc("objectAtIndexedSubscript:") fn at(array: Obj, i: u64) -> Obj
     @objc("setBlendingEnabled:") fn set_blending(color: Obj, yes: bool)
-    @objc("setSourceRGBBlendFactor:") fn set_source_color(color: Obj, factor: u64)
-    @objc("setSourceAlphaBlendFactor:") fn set_source_alpha(color: Obj, factor: u64)
     @objc("setDestinationRGBBlendFactor:") fn set_under_color(color: Obj, factor: u64)
     @objc("setDestinationAlphaBlendFactor:") fn set_under_alpha(color: Obj, factor: u64)
     @objc("newRenderPipelineStateWithDescriptor:error:")
@@ -138,9 +136,7 @@ pub extern service Metal {
     fn write_texture(t: Obj, move at: Region, level: u64, pixels: Obj, row: u64)
 
     @objc("commandBuffer") fn commands(queue: Obj) -> Obj
-    @objc("renderPassDescriptor") fn new_pass(c: objc.ObjcClass) -> Obj
     @objc("setTexture:") fn set_target(color: Obj, texture: Option<Obj>)
-    @objc("setLoadAction:") fn set_load(color: Obj, action: u64)
     @objc("setStoreAction:") fn set_store(color: Obj, action: u64)
     @objc("renderCommandEncoderWithDescriptor:") fn encoder(commands: Obj, pass: Obj) -> Obj
     @objc("setRenderPipelineState:") fn use_pipeline(e: Obj, p: Obj)

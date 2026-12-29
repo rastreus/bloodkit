@@ -107,9 +107,8 @@ fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend:
     let color = Metal.at(Metal.colors(p), 0)
     Metal.set_format(color, format)
     if blend != .Replace {
+        // The source factors are One unless set.
         Metal.set_blending(color, true)
-        Metal.set_source_color(color, BLEND_ONE)
-        Metal.set_source_alpha(color, BLEND_ONE)
         let under = if blend == .Add { BLEND_ONE } else { BLEND_REST }
         Metal.set_under_color(color, under)
         Metal.set_under_alpha(color, under)
@@ -219,7 +218,8 @@ fn Targets.release(t: Targets) needs { Mac } {
     Mac.release(t.blur)
 }
 
-/// Each encoder captures its attachment at creation. All passes overwrite every pixel.
+/// Each encoder captures its attachment at creation. All passes overwrite every pixel, so the
+/// load action stays at DontCare.
 @derive(Copy)
 struct RenderPass {
     descriptor: Obj
@@ -227,9 +227,8 @@ struct RenderPass {
 }
 
 fn RenderPass.new() -> RenderPass needs { Mac, Metal } {
-    let descriptor = Mac.retain(Metal.new_pass(Metal.pass_class()))
+    let descriptor = Mac.make(Metal.pass_class())
     let color = Metal.at(Metal.colors(descriptor), 0)
-    Metal.set_load(color, 0)
     Metal.set_store(color, 1)
     RenderPass { descriptor, color }
 }

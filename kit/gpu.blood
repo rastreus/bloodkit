@@ -42,6 +42,15 @@ struct Targets {
     blur: Obj
 }
 
+/// Points to keep clear at each edge of the frame.
+@derive(Copy)
+pub struct Insets {
+    pub top: f32 = 0.0
+    pub left: f32 = 0.0
+    pub bottom: f32 = 0.0
+    pub right: f32 = 0.0
+}
+
 pub struct Gpu {
     device: Obj
     queue: Obj

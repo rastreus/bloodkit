@@ -1,14 +1,6 @@
 /// Game overlays share the panel's quad buffer, atlas and instanced draw.
 namespace bloodkit
 
-@derive(Copy)
-pub struct Insets {
-    pub top: f32 = 0.0
-    pub left: f32 = 0.0
-    pub bottom: f32 = 0.0
-    pub right: f32 = 0.0
-}
-
 /// Lay out in local units, then map just this overlay to the safe rectangle.
 /// Leave room for two 160-unit instruments across, even in a narrow window.
 @derive(Copy)

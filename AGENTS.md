@@ -63,6 +63,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `ios/host.blood`, `ios/Info.plist` | UIKit declarations, `bk_start` entry point, scene delegate, display link and render thread |
 | `ios/sample.blood`, `ios/measure.sh` | 600-frame HUD timing and the script that runs it on a simulator |
 | `ios/build.sh` | Staged check, lint, static archive, link and local signing for `ios-sim-arm64` |
+| `bench/` | Swift port of the demo, the script that compares the two and its [results](bench/RESULTS.md) |
 | `package.blood`, `package.lock` | Entry point, allowed symbols, frameworks and dependency pin |
 | `Info.plist`, `build.sh`, `smoke.sh` | Bundle metadata, local signing and launch check |
 

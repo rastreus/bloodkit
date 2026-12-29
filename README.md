@@ -136,15 +136,18 @@ and the simulators.
 
 | Measurement | Result |
 | --- | ---: |
-| Executable inside the signed app bundle | 269,408 bytes |
-| Clean build | 0.99 s |
-| Rebuild after a one-line edit | 0.58 s |
+| Executable inside the signed app bundle | 252,112 bytes |
+| Clean build | 1.12 s |
+| Rebuild after a one-line edit | 0.78 s |
 
-Build times are medians of three wall-clock runs on the same machine, including
+Build times are medians of five wall-clock runs on the same machine, including
 local signing. Each `sh build.sh clean` used an empty Blood store with object caching
 disabled. Incremental builds used a warm default store with a one-line edit to
 `SWIRL` in `swarm.blood` before each `sh build.sh`. The `objc` package was
 already downloaded and the standard library ships precompiled.
+
+[Blood against a Swift reference](bench/RESULTS.md) compares the demo with a plain Swift port
+of itself on speed, size, source and build time.
 
 ## Credits and origins
 

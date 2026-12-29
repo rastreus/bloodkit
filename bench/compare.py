@@ -13,7 +13,8 @@ moment falls on both. Every figure is a median.
 
 CPU and GPU   Each app's own `--profile`: 600 serialized offscreen frames at 2200 x 1440 with 20,000
               particles, after 60 to warm up. CPU is wall time outside waits for the GPU.
-Binary        The size of the stripped, ad hoc signed executable in the app bundle.
+Binary        The size of the stripped, ad hoc signed executable in the app bundle. The linker pads
+              each segment to 16 KB, so small changes show only in the sum of its sections.
 Tokens        OpenAI's o200k_base encoding, over the sources without comments, blank lines and Metal
               source. The Metal source is checked to be the same text in both. For Blood that is
               package.blood and each file of the root and kit/ that the demo does not build without.
@@ -117,6 +118,13 @@ class App:
     def binary(self):
         return next(self.root.glob("build/*.app/Contents/MacOS/bloodkit"))
 
+    @property
+    def sections(self):
+        """The bytes of every section that takes up room in the file."""
+        lines = output("size", "-m", self.binary).splitlines()
+        return sum(int(line.split(":")[1].split()[0]) for line in lines
+                   if line.startswith("\tSection") and "zerofill" not in line)
+
     def profile(self):
         """Reads the report on the demo, then stops the app: older ones go on to time a picture."""
         app = subprocess.Popen([self.binary, "--profile"], stderr=subprocess.PIPE, text=True)
@@ -169,6 +177,7 @@ def main():
             ("CPU per frame", lambda a: f"{statistics.median(a.cpu):.3f} ms"),
             ("GPU per frame", lambda a: f"{statistics.median(a.gpu):.3f} ms"),
             ("Binary", lambda a: f"{a.binary.stat().st_size:,} bytes"),
+            ("Its sections, unpadded", lambda a: f"{a.sections:,} bytes"),
             ("Source tokens", lambda a: f"{sum(count(code_only(t)) for t in a.sources.values()):,}"),
             ("Same, with comments", lambda a: f"{sum(count(RAW_STRING.sub('""', t)) for t in a.sources.values()):,}"),
             ("Clean build", lambda a: f"{statistics.median(a.build_seconds):.2f} s"),

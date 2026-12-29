@@ -3,3 +3,6 @@
 
 # Executable and signed macOS app bundle
 /build/
+
+# Swift reference build
+/bench/swift-reference/build/

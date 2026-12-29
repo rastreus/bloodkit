@@ -11,17 +11,6 @@ fragment float4 picture_fragment(Full in [[stage_in]], constant Picture &p [[buf
 }
 "#
 
-/// One bit to the pixel, the leftmost in the highest bit, white where it is set. Rows run from
-/// the top and are `row` bytes apart. The shader's `Picture` has the same fields in the same order.
-@derive(Copy)
-@repr(C)
-struct Sheet {
-    width: u32
-    height: u32
-    row: u32
-    scale: u32 = 0
-}
-
 /// What one frame in flight owns. The CPU writes `bits` once `commands` is done.
 @derive(Copy)
 struct Plate {

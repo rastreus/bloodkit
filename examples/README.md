@@ -30,6 +30,10 @@ input. Both pass `gpu.safe` to their layout, so the instruments stay below the w
 buttons. The same two scenes run on [iOS Simulator](../docs/ios.md).
 All five share the root package and work without the aurora demo sources.
 
+[Picture](picture.blood) opens no window. It times the kit's
+[finished picture](../docs/embedding.md#a-finished-picture) and checks the last one. Run
+`sh build.sh picture`, then `build/picture.app/Contents/MacOS/bloodkit`.
+
 ## Check a build
 
 Substitute `flow`, `controls`, `arena` or `racing` for `plasma` as needed.

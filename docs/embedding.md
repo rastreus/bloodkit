@@ -35,7 +35,8 @@ let shown = p.show()
 5. Call `finish_all` before `close`. `errors` counts pictures the GPU could not finish.
 
 The host decides when to draw. Use it from one thread. `picture_tests.blood` reads every pixel
-back from the GPU, and `--profile` times 600 pictures and checks the last one.
+back from the GPU. `sh build.sh picture` builds [a program](../examples/picture.blood) that
+times 600 pictures and checks the last one.
 
 ## A scene in your own layer
 

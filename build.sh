@@ -6,7 +6,7 @@ export PATH="$HOME/.blood/bin:$PATH"
 name=BloodKit
 entry=bloodkit.main
 case "${1:-}" in
-    plasma|flow|controls|arena|racing) name=$1; entry="bloodkit.$name.main"; shift ;;
+    plasma|flow|controls|arena|racing|picture) name=$1; entry="bloodkit.$name.main"; shift ;;
 esac
 case "$#:${1:-}" in
     0:) ;;
@@ -16,7 +16,7 @@ case "$#:${1:-}" in
         export BLOOD_OBJ_CACHE=0
         set -- --db "$store"
         ;;
-    *) echo "usage: build.sh [plasma|flow|controls|arena|racing] [clean]" >&2; exit 2 ;;
+    *) echo "usage: build.sh [plasma|flow|controls|arena|racing|picture] [clean]" >&2; exit 2 ;;
 esac
 
 app="build/$name.app"

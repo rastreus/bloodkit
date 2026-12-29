@@ -56,7 +56,8 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
 | `picture_tests.blood` | Pixels of a finished picture read back from the GPU |
-| `profile.blood` | Repeatable offscreen benchmark using the same demo callback, and the cost of a finished picture |
+| `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
+| `examples/picture.blood` | The cost of a finished picture, offscreen |
 | [`examples/`](examples/README.md) | Standalone Plasma, Flow, Controls, Arena and Racing programs and shared startup |
 | `examples/game_scenes.blood`, `examples/backdrops.blood` | Arena and Racing layouts and shaders, shared by macOS and iOS |
 | `ios/host.blood`, `ios/Info.plist` | UIKit declarations, `bk_start` entry point, scene delegate, display link and render thread |

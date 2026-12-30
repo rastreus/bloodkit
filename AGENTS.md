@@ -10,7 +10,7 @@ from input to presentation or try a change to the sky, HUD, swarm or stats.
 ## Set up
 
 Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and
-[Blood](https://blood-lang.org) 0.0.27 ([changelog](https://blood-lang.org/changelog)). Run commands from the repository root.
+[Blood](https://blood-lang.org) 0.0.28 ([changelog](https://blood-lang.org/changelog)). Run commands from the repository root.
 The first build may need network access to fetch Blood's `objc` package.
 
 ```sh
@@ -24,7 +24,7 @@ If your installation is older or the pinned compiler is missing, install the exa
 version from `package.blood`. Check the version again in this directory.
 
 ```sh
-blood toolchain install 0.0.27
+blood toolchain install 0.0.28
 blood --version
 ```
 

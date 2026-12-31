@@ -75,7 +75,7 @@ are Simulator results on the Mac described below. Physical iOS devices are untes
 and measurement method.
 
 [Using BloodKit from another app](docs/embedding.md) covers drawing in a layer your own app
-owns, with a scene and HUD or with a finished one-bit picture.
+owns, with a scene and HUD, a finished one-bit picture, or pages of set type.
 
 ## How it works
 

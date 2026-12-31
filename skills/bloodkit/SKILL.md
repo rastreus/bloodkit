@@ -274,7 +274,9 @@ It is a SwiftUI game with a Blood core, and its boundary is one small Blood file
 1. **What draws the game?** A Metal `scene_fragment` or draws in the scene callback use
    `Gpu`. A one-bit picture finished on the CPU uses `Picture`, which shows it unaltered.
    Never send one through the scene pass, which adds bloom, a vignette, grading and dither.
-   A finished picture in color has no path yet.
+   A finished picture in color has no path yet. Pages of set type and flat color use
+   `bloodkit.leaf`: `Sheet` for named faces and masks, `Press` for the pass. blood-prayer
+   is the consumer to copy.
 2. **Who owns the view?** `run_window` and `ios/host.blood` are whole hosts. An app with
    its own view passes a retained `CAMetalLayer` to `Picture.open` or `open_layer`. For
    `open_layer`, set `display_link` if one paces it, and set `gpu.safe` and call
@@ -289,11 +291,14 @@ Add to `kit/` only what a running consumer needs, with that consumer as the evid
 Bare `blood check` and `blood lint` reach seven unused helpers in Blood's own
 `objc/class_builder.blood` that require `std.Unsafe`. External packages cannot
 hold it. Leave permissions and the dependency alone. Name every app and test
-file, including new sources. Omit `package.blood`.
+file, including new sources. Omit `package.blood`. Lint in two runs: `ios/build.sh`
+lints `kit/` with the iOS host, and the lint below covers the rest. Naming both sets
+in one lint reaches the same helpers on Blood 0.0.28.
 
 ```sh
 blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+sh ios/build.sh clean
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile
@@ -311,8 +316,8 @@ git status --short
 - Smoke must exit cleanly with **more than 300 frames**, zero GPU errors and
   `smoke: ok`. A locked desktop can yield zero frames. Report that failure
   separately and leave visible fps unverified. Offscreen timing excludes presentation.
-- After changing `kit/`, `ios/`, the shared scenes or `package.blood`, also run
-  `sh ios/build.sh clean` and measure an iPhone and an iPad simulator, one at a time.
+- After changing `kit/`, `ios/`, the shared scenes or `package.blood`, also
+  measure an iPhone and an iPad simulator, one at a time.
   Expect `measure: ok` and look at the screenshots.
 - For visual or input changes, also run `open build/BloodKit.app` on an unlocked
   desktop. Check attraction, press to repel, readability, resize, minimize and

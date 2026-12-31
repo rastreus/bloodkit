@@ -1,12 +1,13 @@
 # Using BloodKit from another app
 
 BloodKit has two complete hosts, the macOS window loop and the iOS Simulator app in
-`ios/`. An app with a host of its own has three ways in.
+`ios/`. An app with a host of its own has four ways in.
 
 | You have | Use |
 | --- | --- |
 | A scene and a HUD for the kit to draw | [`open_layer` and `Gpu`](#a-scene-in-your-own-layer) |
 | A finished one-bit picture to show unaltered | [`Picture`](#a-finished-picture) |
+| Pages of set type and flat color, moved as whole plates | [`bloodkit.leaf`](#named-faces-and-line-breaking) |
 | A renderer of its own, for a surface `Gpu` should not light or grade | [The kit's parts](#a-pass-of-your-own) |
 
 The iPhone app of [Strata](https://github.com/rastreus/strata) uses the second. It is a

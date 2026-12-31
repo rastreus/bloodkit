@@ -47,6 +47,9 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `kit/atlas.blood` | CoreText declarations, printable ASCII atlas and pixel-aligned text |
 | `kit/picture.blood` | A finished one-bit picture in a host's layer, at a whole-number scale and without effects |
 | `kit/game.blood` | Safe-area fitting, meter, radar, crosshair and race readout |
+| `kit/sheet.blood` | `bloodkit.leaf`: named faces, and one sheet of glyphs and caller-drawn masks |
+| `kit/setter.blood` | `bloodkit.leaf`: CoreText shaping, line breaking and glyph placement |
+| `kit/press.blood` | `bloodkit.leaf`: reusable plates of quads in one flat pass, with application kinds from 16 |
 | `kit/mac.blood` | Native handles and typed AppKit and Metal declarations |
 
 | Demo and tooling | Responsibility |
@@ -56,6 +59,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `swarm.blood`, `swarm_tests.blood` | Particle springs, drag, cursor forces and Metal stride |
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
 | `picture_tests.blood` | Pixels of a finished picture read back from the GPU |
+| `leaf_tests.blood` | Faces and measures, cached slots, and pixels of two plates with an application kind |
 | `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
 | `examples/picture.blood` | The cost of a finished picture, offscreen |
 | [`examples/`](examples/README.md) | Standalone Plasma, Flow, Controls, Arena and Racing programs and shared startup |
@@ -121,6 +125,10 @@ Bare `blood check` and `blood lint` reach seven unused helpers in Blood's own
 hold. Name the app and test files explicitly as below. Include any new sources and
 omit the manifest (`package.blood`). Leave the dependency and permissions alone.
 
+With the `bloodkit.leaf` sources, Blood 0.0.28 reaches the same helpers when one lint
+names the kit and the desktop files together. `ios/build.sh` lints the kit with its iOS
+host, and the lint below covers the rest. Run both. The single `blood check` still works.
+
 ## Verify before finishing
 
 Run the full sequence on an unlocked desktop. Keep the window visible for 12 seconds.
@@ -128,7 +136,8 @@ BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
 blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+sh ios/build.sh clean
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile
@@ -142,13 +151,12 @@ that tests actually execute and that smoke reports more than 300 frames, zero GP
 errors and `smoke: ok` after a clean exit. The launch check exercises shader compilation
 and native calls that the unit tests miss. Review the diff and account for every changed file.
 
-For changes to `kit/`, `ios/`, the shared scenes or `package.blood`, also build for iOS
+For changes to `kit/`, `ios/`, the shared scenes or `package.blood`, use that iOS build
 and measure one iPhone and one iPad simulator, one at a time. The build checks and lints
-the iOS sources, which the commands above skip. Expect `measure: ok`, a HUD in each
+`kit/` with the iOS sources. Expect `measure: ok`, a HUD in each
 screenshot and zero GPU errors. Report results as Simulator results.
 
 ```sh
-sh ios/build.sh clean
 sh ios/measure.sh '<simulator UDID>' --landscape
 ```
 

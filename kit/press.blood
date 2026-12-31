@@ -1,0 +1,209 @@
+/// One flat pass over reusable plates of quads.
+namespace bloodkit.leaf
+
+/// Integer kinds from here on belong to the caller's coverage shader.
+pub const CUSTOM: f32 = 16.0
+
+const SHADERS: str = r#"
+struct Quad { float4 box; float4 sheet; float4 ink; float kind; float radius; float2 pad; };
+struct Place { float2 size; float2 offset; float scale; float pad; };
+struct Part { float4 at [[position]]; float2 local; float2 sheet; uint n [[flat]]; };
+
+vertex Part leaf_vertex(uint i [[vertex_id]], uint n [[instance_id]],
+                        constant Place &p [[buffer(0)]], const device Quad *all [[buffer(1)]]) {
+    Quad q = all[n];
+    float2 corner = float2(i & 1, i >> 1);
+    float2 at = q.box.xy + corner * q.box.zw + p.offset;
+    return { float4(at / p.size * float2(2, -2) + float2(-1, 1), 0, 1), corner * q.box.zw, q.sheet.xy + corner * q.sheet.zw, n };
+}
+fragment float4 leaf_fragment(Part in [[stage_in]], constant Place &p [[buffer(0)]], const device Quad *all [[buffer(1)]],
+                              texture2d<float> letters [[texture(0)]]) {
+    constexpr sampler exact(coord::pixel, filter::nearest);
+    Quad q = all[in.n];
+    float cover = 1;
+    if (q.kind == 2) cover = letters.sample(exact, in.sheet).r;
+    else if (q.kind >= 16) {
+"#
+
+const END: str = r#"
+    }
+    return float4(q.ink.rgb, 1) * q.ink.a * cover;
+}
+"#
+
+/// What one draw is told. `Place` in the shader has the same fields in the same order.
+@derive(Copy)
+@repr(C)
+pub struct Place {
+    width: f32
+    height: f32
+    x: f32
+    y: f32
+    scale: f32
+    pad: f32 = 0.0
+}
+
+pub extern service Placing {
+    @objc("setVertexBytes:length:atIndex:") fn vertex(e: bloodkit.Obj, p: Place, bytes: u64, i: u64)
+    @objc("setFragmentBytes:length:atIndex:") fn fragment(e: bloodkit.Obj, p: Place, bytes: u64, i: u64)
+    @objc("getBytes:bytesPerRow:fromRegion:mipmapLevel:")
+    fn read(t: bloodkit.Obj, @ptr mut pixels: [u32], row: u64, move from: bloodkit.Region, level: u64)
+}
+
+// Metal's BGRA8Unorm. Inks are already sRGB and are blended as they stand, the way type is drawn on
+// paper everywhere else on the phone. In linear light, dark letters on white come out thin.
+const FORMAT: u64 = 80
+const FRAMES: u64 = 3
+
+/// A reusable buffer of quads.
+@derive(Copy)
+struct Plate {
+    buffer: bloodkit.SharedBuffer
+    count: u64 = 0
+}
+
+pub struct Press {
+    device: bloodkit.Obj
+    queue: bloodkit.Obj
+    layer: bloodkit.Obj
+    pass: bloodkit.RenderPass
+    pipeline: bloodkit.Obj
+    letters: bloodkit.Obj
+    room: u64
+    plates: Vec<Plate>
+    flights: Vec<Option<bloodkit.Obj>>
+    turn: u64 = 0
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+    pub scale: f32 = 0.0
+    /// Frames the GPU could not finish.
+    pub errors: u64 = 0
+}
+
+/// A plate and where it is laid, in points.
+@derive(Copy)
+pub struct Laid {
+    pub plate: u64
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// Takes ownership of the layer, so pass it retained.
+pub fn Press.open(layer: bloodkit.Obj, plates: u64, room: u64, shader: str) -> Press needs { bloodkit.Mac, bloodkit.Metal } fails { bloodkit.Broken } {
+    errdefer bloodkit.Mac.release(layer)
+    let .Some(device) = bloodkit.Metal.device() else { fail bloodkit.Broken { why: "no Metal device" } }
+    bloodkit.Metal.set_device(layer, device)
+    bloodkit.Metal.set_format(layer, FORMAT)
+    let error: Option<bloodkit.Obj> = .None
+    let .Some(library) = bloodkit.Metal.library(device, bloodkit.text("${bloodkit.SHARED}$SHADERS$shader$END")?, .None, mut error)
+        else { fail bloodkit.Broken { why: bloodkit.reason(error) } }
+    defer bloodkit.Mac.release(library)
+    let made: Vec<Plate> = []
+    for _ in 0..plates { made.push(Plate { buffer: bloodkit.buffer(device, room * std.mem.size_of<bloodkit.Quad>())? }) }
+    Press {
+        device
+        queue: bloodkit.Metal.queue(device)
+        layer
+        pass: bloodkit.RenderPass.new()
+        pipeline: bloodkit.pipeline(device, library, "leaf_vertex", "leaf_fragment", FORMAT, .Over)?
+        letters: bloodkit.texture(device, bloodkit.FORMAT_LETTERS, SIDE, SIDE, bloodkit.USAGE_READ, bloodkit.STORAGE_SHARED)?
+        room, plates: made
+        flights: Vec.filled(FRAMES, .None)
+    }
+}
+
+pub fn Press.resize(mut p: Press, width: f32, height: f32, scale: f32) needs { bloodkit.Metal } {
+    bloodkit.Metal.set_scale(p.layer, scale.to_f64())
+    bloodkit.Metal.set_drawable_size(p.layer, objc.CgSize.new((width * scale).to_f64(), (height * scale).to_f64()))
+    p.width = width
+    p.height = height
+    p.scale = scale
+}
+
+priv fn settle(mut p: Press, flight: u64) needs { bloodkit.Mac, bloodkit.Metal } {
+    let .Some(old) = p.flights[flight] else { return }
+    bloodkit.Metal.wait(old)
+    if bloodkit.Metal.status(old) == bloodkit.STATUS_ERROR { p.errors += 1 }
+    bloodkit.Mac.release(old)
+    p.flights[flight] = .None
+}
+
+pub fn Press.finish_all(mut p: Press) needs { bloodkit.Mac, bloodkit.Metal } {
+    for f in 0..FRAMES { settle(mut p, f) }
+}
+
+/// Puts quads on a plate, and any glyphs they brought with them on the GPU's sheet. Waits for the
+/// frames that may be reading either, so call it when the page changes and not for each frame.
+pub fn Press.lay(mut p: Press, plate: u64, quads: [bloodkit.Quad], mut sheet: Sheet) needs { bloodkit.Mac, bloodkit.Metal, bloodkit.CoreText } {
+    p.finish_all()
+    assert quads.len() <= p.room
+    if !quads.is_empty() {
+        let _ = bloodkit.Metal.copy_quads(p.plates[plate].buffer.contents, quads, quads.len() * std.mem.size_of<bloodkit.Quad>())
+    }
+    p.plates[plate].count = quads.len()
+    if sheet.fresh {
+        bloodkit.Metal.write_texture(p.letters, bloodkit.Region { width: SIDE, height: SIDE }, 0, sheet.pixels(), SIDE)
+        sheet.fresh = false
+    }
+}
+
+/// Draws the plates in order onto the next drawable. False if there is none to be had.
+pub fn Press.show(mut p: Press, order: [Laid]) -> bool needs { bloodkit.Mac, bloodkit.Metal, Placing } {
+    let .Some(drawable) = bloodkit.Metal.drawable(p.layer) else { return false }
+    p.draw(bloodkit.Metal.texture(drawable), .Some(drawable), order)
+    true
+}
+
+pub fn Press.draw(mut p: Press, onto: bloodkit.Obj, drawable: Option<bloodkit.Obj>, order: [Laid]) needs { bloodkit.Mac, bloodkit.Metal, Placing } {
+    let flight = p.turn % FRAMES
+    settle(mut p, flight)
+    let commands = bloodkit.Mac.retain(bloodkit.Metal.commands(p.queue))
+    let e = p.pass.begin(commands, onto)
+    // Release the descriptor's reference to the drawable before returning it to the layer.
+    bloodkit.Metal.set_target(p.pass.color, .None)
+    bloodkit.Metal.use_pipeline(e, p.pipeline)
+    bloodkit.Metal.fragment_texture(e, p.letters, 0)
+    for l in order {
+        let plate = p.plates[l.plate]
+        if plate.count == 0 { continue }
+        // Whole pixels, or the letters blur.
+        let at = Place {
+            width: p.width, height: p.height, scale: p.scale
+            x: std.f32.floor(l.x * p.scale + 0.5) / p.scale
+            y: std.f32.floor(l.y * p.scale + 0.5) / p.scale
+        }
+        Placing.vertex(e, at, std.mem.size_of<Place>(), 0)
+        Placing.fragment(e, at, std.mem.size_of<Place>(), 0)
+        bloodkit.Metal.vertex_buffer(e, plate.buffer.handle, 0, 1)
+        bloodkit.Metal.fragment_buffer(e, plate.buffer.handle, 0, 1)
+        bloodkit.Metal.draw(e, bloodkit.SHAPE_STRIP, 0, 4, plate.count)
+    }
+    bloodkit.Metal.end(e)
+    if drawable is .Some(d) { bloodkit.Metal.present_now(commands, d) }
+    bloodkit.Metal.commit(commands)
+    p.flights[flight] = .Some(commands)
+    p.turn += 1
+}
+
+/// Draws the plates off the screen and reads the pixels back, each 0xAARRGGBB.
+pub fn Press.picture(mut p: Press, order: [Laid]) -> Vec<u32> needs { bloodkit.Mac, bloodkit.Metal, Placing } fails { bloodkit.Broken } {
+    let (w, h) = ((p.width * p.scale).to_u64(), (p.height * p.scale).to_u64())
+    let target = bloodkit.texture(p.device, FORMAT, w, h, bloodkit.USAGE_TARGET, bloodkit.STORAGE_SHARED)?
+    defer bloodkit.Mac.release(target)
+    p.draw(target, .None, order)
+    p.finish_all()
+    let pixels: Vec<u32> = Vec.filled(w * h, 0)
+    Placing.read(target, mut pixels, w * 4, bloodkit.Region { width: w, height: h }, 0)
+    pixels
+}
+
+pub fn Press.close(mut p: Press) needs { bloodkit.Mac, bloodkit.Metal } {
+    p.finish_all()
+    for plate in p.plates { bloodkit.Mac.release(plate.buffer.handle) }
+    bloodkit.Mac.release(p.letters)
+    bloodkit.Mac.release(p.pipeline)
+    bloodkit.Mac.release(p.pass.descriptor)
+    bloodkit.Mac.release(p.layer)
+    bloodkit.Mac.release(p.queue)
+    bloodkit.Mac.release(p.device)
+}

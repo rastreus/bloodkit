@@ -127,8 +127,8 @@ Run the full sequence on an unlocked desktop. Keep the window visible for 12 sec
 BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
-blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
-blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test
 build/BloodKit.app/Contents/MacOS/bloodkit --profile

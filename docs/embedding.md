@@ -136,3 +136,22 @@ The key identifies one drawing at one size, independent of glyph keys.
 Dimensions are pixels. Draw within the slot from its top left, subtracting
 distance down from y. The borrowed grayscale canvas is valid during the
 callback. Use the returned cell's u, v, w and h as the LETTER texture region.
+
+## Flat plates
+
+`bloodkit.leaf.Press.open(layer, plates, room, shader)?` consumes a retained
+CAMetalLayer. Give the number of plates and maximum quads per plate. Provide
+`Mac`, `Metal`, `CoreText` and `bloodkit.leaf.Placing` for rendering.
+Call `resize(width, height, scale)` in points, then
+`lay(index, quads, mut sheet)` to replace a plate and upload new masks.
+Keep one sheet per press and lay again after changing the sheet.
+Pass an ordered slice of `bloodkit.leaf.Laid { plate: index, x, y }` to
+`show` for presentation or `picture` for offscreen ARGB readback. Offsets
+snap to pixels. Call `close()` to drain outstanding draws and release resources.
+
+The pass handles SOLID and LETTER. Kinds below 16 are reserved for BloodKit.
+For integer kinds starting at `bloodkit.leaf.CUSTOM` (16), the shader argument
+supplies Metal statements setting `cover` from zero to one. It starts at one.
+Use `q` (Quad), `in.local` (points within the box) and `p.scale` (pixels per point).
+Pass an empty string if no custom kinds are used. See `leaf_tests.blood` for a
+two-plate pixel test.

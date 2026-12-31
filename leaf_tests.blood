@@ -24,3 +24,25 @@ test "a slot draws once and wraps to the next row" {
         assert next.v == 8.0
     }
 }
+
+test "custom coverage is confined to app kinds and plates move in points" {
+    provide { bloodkit.Mac, bloodkit.CoreText, Type, bloodkit.Metal, Placing } {
+        assert CUSTOM > bloodkit.RETICLE && CUSTOM > bloodkit.RADAR
+        assert std.mem.size_of<Place>() == 24
+        let s = Sheet.open(2.0, [])?
+        defer s.close()
+        let p = Press.open(bloodkit.Mac.make(bloodkit.Metal.layer_class()), 2, 1, "cover = in.local.x < 1 ? 1 : 0;")?
+        defer p.close()
+        p.resize(4.0, 1.0, 2.0)
+        let black = bloodkit.Ink { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+        let red = bloodkit.Ink { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }
+        p.lay(0, [bloodkit.Quad { x: 0.0, y: 0.0, w: 4.0, h: 1.0, ink: black, kind: bloodkit.SOLID }], mut s)
+        p.lay(1, [bloodkit.Quad { x: 0.0, y: 0.0, w: 2.0, h: 1.0, ink: red, kind: CUSTOM }], mut s)
+        let pixels = p.picture([Laid { plate: 0 }, Laid { plate: 1, x: 1.0 }])?
+        for i in 0..16 {
+            let x = i % 8
+            assert pixels[i] == (if x == 2 || x == 3 { 0xFFFF0000u32 } else { 0xFF000000u32 })
+        }
+        assert p.errors == 0
+    }
+}

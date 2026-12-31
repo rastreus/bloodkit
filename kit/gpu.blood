@@ -3,19 +3,19 @@ namespace bloodkit
 
 pub const TARGET_FPS: f64 = 60.0
 
-// Values from Metal's headers.
+// Values from Metal's headers. A host with a pass of its own uses the public ones.
 const FORMAT_SCREEN: u64 = 81 // BGRA8Unorm_sRGB
 const FORMAT_LIGHT: u64 = 115 // RGBA16Float
-const FORMAT_LETTERS: u64 = 10 // R8Unorm
-const USAGE_READ: u64 = 1
-const USAGE_TARGET: u64 = 5 // ShaderRead | RenderTarget
-const STORAGE_SHARED: u64 = 0
+pub const FORMAT_LETTERS: u64 = 10 // R8Unorm
+pub const USAGE_READ: u64 = 1
+pub const USAGE_TARGET: u64 = 5 // ShaderRead | RenderTarget
+pub const STORAGE_SHARED: u64 = 0
 const STORAGE_PRIVATE: u64 = 2
 const SHAPE_TRIANGLE: u64 = 3
-const SHAPE_STRIP: u64 = 4
+pub const SHAPE_STRIP: u64 = 4
 const BLEND_ONE: u64 = 1
 const BLEND_REST: u64 = 5 // OneMinusSourceAlpha
-const STATUS_ERROR: u64 = 5
+pub const STATUS_ERROR: u64 = 5
 
 /// The blur works at one pixel in this many each way.
 const BLUR_SHRINK: u64 = 4
@@ -32,7 +32,7 @@ struct Slot {
 
 /// How a pipeline lays its colour over what is there.
 @derive(Copy, Eq)
-enum Blend { Replace, Add, Over }
+pub enum Blend { Replace, Add, Over }
 
 /// The pictures one frame goes through. All are the size of the window or a part of it.
 @derive(Copy)
@@ -85,14 +85,16 @@ pub struct Gpu {
     pub waited: u64 = 0
 }
 
-fn text(s: str) -> Obj needs { Mac } fails { Broken } {
+/// An autoreleased NSString.
+pub fn text(s: str) -> Obj needs { Mac } fails { Broken } {
     provide { std.mem.Arena } {
         let c = std.ffi.CStr.from_str(s) catch { std.Malformed { .. } => fail Broken { why: "NUL in text" } }
         Mac.string(Mac.string_class(), c)
     }
 }
 
-fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
+/// What Metal says went wrong.
+pub fn reason(error: Option<Obj>) -> str needs { Mac, Metal } {
     let .Some(e) = error else { return "Metal gave no reason" }
     Mac.utf8(Metal.describe(e)).to_str() ?? "Metal's reason is not UTF-8"
 }
@@ -106,7 +108,8 @@ pub fn fullscreen_pipeline(device: Obj, source: str, fragment: str, format: u64)
     pipeline(device, library, "full_vertex", fragment, format, .Replace)?
 }
 
-fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend: Blend) -> Obj needs { Mac, Metal } fails { Broken } {
+/// A pipeline from two shaders of a library, for a target of `format`. Release it with Mac.release.
+pub fn pipeline(device: Obj, library: Obj, vert: str, frag: str, format: u64, blend: Blend) -> Obj needs { Mac, Metal } fails { Broken } {
     let .Some(v) = Metal.function(library, text(vert)?) else { fail Broken { why: "no shader $vert" } }
     defer Mac.release(v)
     let .Some(f) = Metal.function(library, text(frag)?) else { fail Broken { why: "no shader $frag" } }
@@ -186,7 +189,8 @@ fn upload_atlas(letters: Obj, scale: f64) -> Atlas needs { Metal, CoreText } fai
     Atlas.cut(scale) { pixels => Metal.write_texture(letters, Region { width: SHEET, height: SHEET }, 0, pixels, SHEET) }?
 }
 
-fn texture(device: Obj, format: u64, w: u64, h: u64, usage: u64, storage: u64) -> Obj needs { Metal } fails { Broken } {
+/// A texture of `w` by `h` pixels without mipmaps. Release it with Mac.release.
+pub fn texture(device: Obj, format: u64, w: u64, h: u64, usage: u64, storage: u64) -> Obj needs { Metal } fails { Broken } {
     let d = Metal.describe_texture(Metal.texture_class(), format, w, h, false)
     Metal.set_usage(d, usage)
     Metal.set_storage(d, storage)
@@ -230,19 +234,20 @@ fn Targets.release(t: Targets) needs { Mac } {
 /// Each encoder captures its attachment at creation. All passes overwrite every pixel, so the
 /// load action stays at DontCare.
 @derive(Copy)
-struct RenderPass {
-    descriptor: Obj
-    color: Obj
+pub struct RenderPass {
+    pub descriptor: Obj
+    pub color: Obj
 }
 
-fn RenderPass.new() -> RenderPass needs { Mac, Metal } {
+pub fn RenderPass.new() -> RenderPass needs { Mac, Metal } {
     let descriptor = Mac.make(Metal.pass_class())
     let color = Metal.at(Metal.colors(descriptor), 0)
     Metal.set_store(color, 1)
     RenderPass { descriptor, color }
 }
 
-fn RenderPass.begin(p: RenderPass, commands: Obj, target: Obj) -> Obj needs { Metal } {
+/// An encoder that draws onto `target`. End it with Metal.end.
+pub fn RenderPass.begin(p: RenderPass, commands: Obj, target: Obj) -> Obj needs { Metal } {
     Metal.set_target(p.color, .Some(target))
     Metal.encoder(commands, p.descriptor)
 }

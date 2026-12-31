@@ -53,8 +53,8 @@ pub fn meter(mut out: Vec<Quad>, x: f32, y: f32, width: f32, height: f32, fracti
     }
 }
 
-const RADAR: f32 = 3.0
-const RETICLE: f32 = 4.0
+pub const RADAR: f32 = 3.0
+pub const RETICLE: f32 = 4.0
 
 /// Normalized, player-relative coordinates, positive y down. Outside the unit disc is out of range.
 @derive(Copy)

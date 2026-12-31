@@ -1,12 +1,13 @@
 # Using BloodKit from another app
 
 BloodKit has two complete hosts, the macOS window loop and the iOS Simulator app in
-`ios/`. An app with a host of its own has two ways in.
+`ios/`. An app with a host of its own has three ways in.
 
 | You have | Use |
 | --- | --- |
 | A scene and a HUD for the kit to draw | [`open_layer` and `Gpu`](#a-scene-in-your-own-layer) |
 | A finished one-bit picture to show unaltered | [`Picture`](#a-finished-picture) |
+| A renderer of its own, for a surface `Gpu` should not light or grade | [The kit's parts](#a-pass-of-your-own) |
 
 The iPhone app of [Strata](https://github.com/rastreus/strata) uses the second. It is a
 SwiftUI app for the simulator, and its own record is
@@ -78,6 +79,24 @@ A host that owns the view does what [ios/host.blood](../ios/host.blood) does.
 `open_layer` and `display_link` are not marked `pub`. Blood 0.0.25 treats unmarked
 declarations as public "for now", so a later compiler could close them. They stay
 unmarked until an app has used them and settled their shape.
+
+## A pass of your own
+
+`Gpu` lights a scene and grades it. An app that draws flat ink on paper wants none of that, and
+can put its own pass together from public parts.
+
+| Part | For |
+| --- | --- |
+| `SHARED`, `text`, `reason` | A shader library compiled from source, and Metal's words when it fails |
+| `pipeline` and `Blend` | Two shaders, a pixel format, and how the ink lies over what is there |
+| `texture`, with `FORMAT_LETTERS`, `USAGE_READ`, `USAGE_TARGET` and `STORAGE_SHARED` | A sheet of glyphs, or a target to read back |
+| `buffer`, `Quad`, `Ink` and `Metal.copy_quads` | The quads |
+| `RenderPass.new` and `begin`, `SHAPE_STRIP` | The pass, and a strip of four corners to each quad |
+| `STATUS_ERROR` | Counting frames the GPU could not finish |
+
+Draw plain rectangles as `SOLID` and glyphs as `LETTER`. `GLASS`, `RADAR` and `RETICLE` mean
+something only to the kit's own shader. After `begin`, clear the pass's target with
+`Metal.set_target(pass.color, .None)`, so that the drawable goes back to its layer.
 
 ## Building it into another app
 

@@ -1,6 +1,7 @@
 /// A frosted panel and its contents, in points from the top left.
 namespace bloodkit
 
+// Kinds of quad. `RADAR` and `RETICLE` in game.blood are the others.
 pub const GLASS: f32 = 0.0
 pub const SOLID: f32 = 1.0
 pub const LETTER: f32 = 2.0

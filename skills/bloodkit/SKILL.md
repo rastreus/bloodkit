@@ -266,7 +266,7 @@ The iOS guide has the full table.
 
 ## Bring the kit to an existing game
 
-Read [Using BloodKit from another app](../../docs/embedding.md) for both ways in and the
+Read [Using BloodKit from another app](../../docs/embedding.md) for the ways in and the
 manifest entry. Strata's iPhone app, for the simulator, is the finished integration to copy.
 It is a SwiftUI game with a Blood core, and its boundary is one small Blood file,
 `ios/Surface/surface.blood` in that repository. Answer these first.

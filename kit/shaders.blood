@@ -16,7 +16,8 @@ pub struct Frame {
     pub pad: f32 = 0.0
 }
 
-const SHARED: str = r#"
+/// The start of every shader source: Metal's own library, `Frame`, `hash`, `Full` and `full_vertex`.
+pub const SHARED: str = r#"
 #include <metal_stdlib>
 using namespace metal;
 

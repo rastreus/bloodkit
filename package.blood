@@ -37,6 +37,13 @@ Package {
             "CTFontCreateUIFontForLanguage", "CTFontGetAscent", "CTFontGetDescent", "CTFontGetGlyphsForCharacters",
             "CTFontGetAdvancesForGlyphs", "CTFontDrawGlyphs", "CGColorSpaceCreateDeviceGray", "CGBitmapContextCreate",
             "CGBitmapContextGetData", "CGContextSetGrayFillColor", "CFRelease",
+            // Named faces, line breaking and drawing into a sheet
+            "CTFontCreateWithName", "CTFontCopyPostScriptName", "CTRunGetAttributes", "objectForKey:", "CTFontGetBoundingRectsForGlyphs",
+            "NSDictionary", "dictionaryWithObject:forKey:", "NSAttributedString", "initWithString:attributes:", "length",
+            "CTTypesetterCreateWithAttributedString", "CTTypesetterSuggestLineBreak", "CTTypesetterCreateLine",
+            "CTLineGetTypographicBounds", "CTLineGetTrailingWhitespaceWidth", "CTLineGetGlyphRuns",
+            "CFArrayGetCount", "CFArrayGetValueAtIndex", "CTRunGetGlyphCount", "CTRunGetGlyphs", "CTRunGetPositions",
+            "CGContextMoveToPoint", "CGContextAddLineToPoint", "CGContextAddCurveToPoint", "CGContextClosePath", "CGContextFillPath",
             // Metal
             "MTLCreateSystemDefaultDevice", "CAMetalLayer", "MTLRenderPassDescriptor", "MTLRenderPipelineDescriptor",
             "MTLTextureDescriptor", "setDevice:", "setPixelFormat:", "setDrawableSize:", "setContentsScale:",

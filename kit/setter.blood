@@ -1,0 +1,100 @@
+/// Setting: a passage in, lines of placed glyphs out. CoreText chooses the glyphs, kerns them and
+/// breaks the lines, so what is on the screen is the face as it was drawn to be used.
+namespace bloodkit.leaf
+
+@derive(Copy)
+struct Glyph {
+    cell: Cell
+    /// Pixels from the start of the line.
+    x: f32
+}
+
+/// One line, set and not yet placed.
+pub struct Line {
+    glyphs: Vec<Glyph>
+    /// In points, without the space at its end.
+    pub width: f32
+}
+
+/// How a passage sits in its column, in points.
+@derive(Copy)
+pub struct Measure {
+    pub width: f32
+    /// What the first line may use, if something shares it.
+    pub first: Option<f32> = .None
+    /// How far lines after the first stand in.
+    pub turn: f32 = 0.0
+}
+
+/// Sets `text` in lines no wider than the measure.
+pub fn Sheet.lines(mut s: Sheet, face: u64, text: str, m: Measure) -> Vec<Line> needs { bloodkit.Mac, bloodkit.CoreText, Type } fails { bloodkit.Broken } {
+    let out: Vec<Line> = []
+    if text.is_empty() { return out }
+    // kCTFontAttributeName is this string.
+    let attributes = Type.dictionary(Type.dictionary_class(), s.fonts[face], bloodkit.text("NSFont")?)
+    let words = bloodkit.text(text)?
+    let marked = Type.attributed(bloodkit.Mac.alloc(Type.attributed_class()), words, attributes)
+    defer bloodkit.Mac.release(marked)
+    let setter = Type.typesetter(marked)
+    defer bloodkit.CoreText.drop(setter)
+    let end = Type.length(words).to_i64()
+    let at: i64 = 0
+    while at < end {
+        let width = if out.is_empty() { m.first ?? m.width } else { m.width - m.turn }
+        let count = Type.suggest_break(setter, at, (width * s.scale).to_f64())
+        if count <= 0 { fail bloodkit.Broken { why: "a column too narrow to set" } }
+        out.push(line(mut s, face, setter, Span { at, count })?)
+        at += count
+    }
+    out
+}
+
+priv fn line(mut s: Sheet, face: u64, setter: bloodkit.Obj, span: Span) -> Line needs { bloodkit.Mac, bloodkit.CoreText, Type } fails { bloodkit.Broken } {
+    let l = Type.line(setter, span)
+    defer bloodkit.CoreText.drop(l)
+    let glyphs: Vec<Glyph> = []
+    let runs = Type.runs(l)
+    let (tie, spare) = s.ties[face]
+    // What the no-break spaces so far have been narrowed by.
+    let saved: f32 = 0.0
+    for r in 0i64..Type.count(runs) {
+        let run = Type.at(runs, r)
+        // A character the face lacks comes back in another, whose glyph numbers mean other letters here.
+        let name = Type.font_name(Type.value(Type.attributes(run), bloodkit.text("NSFont")?))
+        defer bloodkit.CoreText.drop(name)
+        if (bloodkit.Mac.utf8(name).to_str() ?? "") != s.names[face] { fail bloodkit.Broken { why: "${s.names[face]} lacks a character" } }
+        let n = Type.glyph_count(run)
+        let codes: Vec<u16> = Vec.filled(n.to_u64(), 0)
+        let places: Vec<objc.CgPoint> = Vec.filled(n.to_u64(), objc.CgPoint.new(0.0, 0.0))
+        Type.glyphs(run, Span {}, mut codes)
+        Type.positions(run, Span {}, mut places)
+        for i in 0..codes.len() {
+            let c = cell(mut s, face, codes[i])?
+            if c.w > 0.0 { glyphs.push(Glyph { cell: c, x: places[i].x.to_f32() - saved }) }
+            if codes[i] == tie { saved += spare }
+        }
+    }
+    let width = Type.line_width(l, .None, .None, .None) - Type.trailing_space(l)
+    Line { glyphs, width: (width.to_f32() - saved) / s.scale }
+}
+
+/// One line of its own, however long.
+pub fn Sheet.single(mut s: Sheet, face: u64, text: str) -> Line needs { bloodkit.Mac, bloodkit.CoreText, Type } fails { bloodkit.Broken } {
+    let lines = s.lines(face, text, Measure { width: 100_000.0 })?
+    lines.pop() ?? Line { glyphs: [], width: 0.0 }
+}
+
+/// Places a line with its left edge at `x` and its baseline at `y`, each letter on whole pixels.
+pub fn Line.place(l: Line, mut out: Vec<bloodkit.Quad>, scale: f32, x: f32, y: f32, ink: bloodkit.Ink) {
+    let pen = x * scale
+    let base = std.f32.floor(y * scale + 0.5)
+    for g in l.glyphs {
+        let left = std.f32.floor(pen + g.x + 0.5) + g.cell.left
+        out.push(bloodkit.Quad {
+            x: left / scale, y: (base - g.cell.rise) / scale, w: g.cell.w / scale, h: g.cell.h / scale
+            u: g.cell.u, v: g.cell.v, across: g.cell.w, down: g.cell.h
+            ink
+            kind: bloodkit.LETTER
+        })
+    }
+}

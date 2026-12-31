@@ -117,3 +117,22 @@ shared prelude and pairs it with `full_vertex` using replacement blending.
 Match the target pixel format, bind your own parameters and bits, call
 `fill(encoder, state)` and release the state with `Mac.release` when done.
 Use `Picture` for plain one-bit presentation.
+
+## Named faces and line breaking
+
+Provide `Mac`, `CoreText` and `bloodkit.leaf.Type`. Pass an ordered slice of
+`bloodkit.leaf.Face { name: "Helvetica", size: 18.0 }` values to
+`bloodkit.leaf.Sheet.open(scale, faces)?`. Use PostScript names and point sizes.
+Reopen when scale or sizes change. Call `sheet.close()` when finished.
+
+Use the zero-based face index in `sheet.single(index, text)?` or
+`sheet.lines(index, text, bloodkit.leaf.Measure { width: 300.0 })?`.
+The optional first width and subsequent indent (`turn`) are in points.
+CoreText shapes and breaks the lines. A substituted face fails the operation.
+Call `line.place(mut quads, scale, x, baseline, ink)` for each line.
+
+For a custom mask use `sheet.slot(key, width, height) { canvas, x, y => ... }?`.
+The key identifies one drawing at one size, independent of glyph keys.
+Dimensions are pixels. Draw within the slot from its top left, subtracting
+distance down from y. The borrowed grayscale canvas is valid during the
+callback. Use the returned cell's u, v, w and h as the LETTER texture region.

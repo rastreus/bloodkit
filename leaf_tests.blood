@@ -1,0 +1,26 @@
+namespace bloodkit.leaf
+
+test "the face index selects the size and the first measure breaks the line" {
+    provide { bloodkit.Mac, bloodkit.CoreText, Type } {
+        let s = Sheet.open(2.0, [Face { name: "Helvetica", size: 12.0 }, Face { name: "Helvetica", size: 24.0 }])?
+        defer s.close()
+        let small = s.single(0, "one")?
+        assert s.single(1, "one")?.width > small.width * 1.9
+        let lines = s.lines(0, "one two three", Measure { width: 200.0, first: .Some(small.width + 1.0) })?
+        assert lines.len() == 2
+        assert lines[0].width == small.width
+        assert lines[1].width == s.single(0, "two three")?.width
+    }
+}
+
+test "a slot draws once and wraps to the next row" {
+    provide { bloodkit.Mac, bloodkit.CoreText, Type } {
+        let s = Sheet.open(1.0, [])?
+        defer s.close()
+        let first = s.slot(0, SIDE, 8) { _canvas, x, y => assert x == 0.0 && y == SIDE.to_f64() }?
+        let again = s.slot(0, SIDE, 8) { _canvas, _x, _y => assert false }?
+        assert first.v == again.v
+        let next = s.slot(1, 12, 12) { _canvas, _x, y => assert y == SIDE.to_f64() - 8.0 }?
+        assert next.v == 8.0
+    }
+}

@@ -1,0 +1,177 @@
+/// A grayscale sheet shared by shaped text and caller-drawn marks.
+namespace bloodkit.leaf
+
+pub extern service Type {
+    fn font(name: bloodkit.Obj, size: f64, matrix: Option<bloodkit.Obj>) -> bloodkit.Obj = "CTFontCreateWithName"
+    fn font_name(font: bloodkit.Obj) -> bloodkit.Obj = "CTFontCopyPostScriptName"
+    fn bounds(font: bloodkit.Obj, orientation: u32, @ptr glyphs: [u16], each: Option<bloodkit.Obj>, n: i64) -> objc.CgRect = "CTFontGetBoundingRectsForGlyphs"
+
+    @objc_class("NSDictionary") fn dictionary_class() -> objc.ObjcClass
+    @objc("dictionaryWithObject:forKey:") fn dictionary(c: objc.ObjcClass, value: bloodkit.Obj, key: bloodkit.Obj) -> bloodkit.Obj
+    @objc_class("NSAttributedString") fn attributed_class() -> objc.ObjcClass
+    @objc("initWithString:attributes:") fn attributed(o: bloodkit.Obj, s: bloodkit.Obj, attributes: bloodkit.Obj) -> bloodkit.Obj
+    @objc("length") fn length(s: bloodkit.Obj) -> u64
+
+    fn typesetter(s: bloodkit.Obj) -> bloodkit.Obj = "CTTypesetterCreateWithAttributedString"
+    fn suggest_break(t: bloodkit.Obj, start: i64, width: f64) -> i64 = "CTTypesetterSuggestLineBreak"
+    fn line(t: bloodkit.Obj, move range: Span) -> bloodkit.Obj = "CTTypesetterCreateLine"
+    fn line_width(l: bloodkit.Obj, ascent: Option<bloodkit.Obj>, descent: Option<bloodkit.Obj>, leading: Option<bloodkit.Obj>) -> f64 = "CTLineGetTypographicBounds"
+    fn trailing_space(l: bloodkit.Obj) -> f64 = "CTLineGetTrailingWhitespaceWidth"
+    fn runs(l: bloodkit.Obj) -> bloodkit.Obj = "CTLineGetGlyphRuns"
+    fn count(array: bloodkit.Obj) -> i64 = "CFArrayGetCount"
+    fn at(array: bloodkit.Obj, i: i64) -> bloodkit.Obj = "CFArrayGetValueAtIndex"
+    fn attributes(run: bloodkit.Obj) -> bloodkit.Obj = "CTRunGetAttributes"
+    @objc("objectForKey:") fn value(dictionary: bloodkit.Obj, key: bloodkit.Obj) -> bloodkit.Obj
+    fn glyph_count(run: bloodkit.Obj) -> i64 = "CTRunGetGlyphCount"
+    fn glyphs(run: bloodkit.Obj, move range: Span, @ptr mut out: [u16]) = "CTRunGetGlyphs"
+    fn positions(run: bloodkit.Obj, move range: Span, @ptr mut out: [objc.CgPoint]) = "CTRunGetPositions"
+
+    fn move_to(canvas: bloodkit.Obj, x: f64, y: f64) = "CGContextMoveToPoint"
+    fn line_to(canvas: bloodkit.Obj, x: f64, y: f64) = "CGContextAddLineToPoint"
+    fn curve_to(canvas: bloodkit.Obj, ax: f64, ay: f64, bx: f64, by: f64, x: f64, y: f64) = "CGContextAddCurveToPoint"
+    fn close_path(canvas: bloodkit.Obj) = "CGContextClosePath"
+    fn fill(canvas: bloodkit.Obj) = "CGContextFillPath"
+}
+
+/// `CFRange`.
+@derive(Copy)
+@repr(C)
+pub struct Span {
+    at: i64 = 0
+    count: i64 = 0
+}
+
+/// A PostScript name and a size in points, in the order used by lines and single.
+pub struct Face {
+    pub name: str
+    pub size: f32
+}
+
+/// Where a glyph is on the sheet, and where that box stands from the pen. All in pixels.
+@derive(Copy)
+pub struct Cell {
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+    left: f32 = 0.0
+    /// From the baseline up to the top of the box.
+    rise: f32 = 0.0
+}
+
+/// Pixels along each side of the sheet. Allow for accessibility type on a 3x display.
+pub const SIDE: u64 = 4096
+
+pub struct Sheet {
+    pub scale: f32
+    canvas: bloodkit.Obj
+    names: Vec<str>
+    marks: Map<u64, Cell>
+    fonts: Vec<bloodkit.Obj>
+    /// Each font's no-break space, and how much wider it is than a space. Hoefler Text's Roman draws
+    /// it twice as wide, which opens a hole in "Isaiah 26".
+    ties: Vec<(u16, f32)>
+    cells: Map<u64, Cell>
+    x: u64 = 0
+    y: u64 = 0
+    row: u64 = 0
+    /// There are glyphs the GPU has not been given.
+    fresh: bool = false
+}
+
+pub fn Sheet.open(scale: f32, faces: [Face]) -> Sheet needs { bloodkit.Mac, bloodkit.CoreText, Type } fails { bloodkit.Broken } {
+    let gray = bloodkit.CoreText.gray()
+    defer bloodkit.CoreText.drop(gray)
+    let .Some(canvas) = bloodkit.CoreText.bitmap(.None, SIDE, SIDE, 8, SIDE, gray, 0) else { fail bloodkit.Broken { why: "no sheet to draw letters on" } }
+    bloodkit.CoreText.set_gray(canvas, 1.0, 1.0)
+    let fonts: Vec<bloodkit.Obj> = []
+    let ties: Vec<(u16, f32)> = []
+    errdefer bloodkit.CoreText.drop(canvas)
+    errdefer drop_fonts(fonts)
+    let names: Vec<str> = []
+    for c in faces {
+        names.push(c.name.clone())
+        let font = Type.font(bloodkit.text(c.name)?, (c.size * scale).to_f64(), .None)
+        fonts.push(font)
+        // CoreText gives another face, and says nothing, when it lacks the one asked for.
+        let name = Type.font_name(font)
+        defer bloodkit.CoreText.drop(name)
+        if (bloodkit.Mac.utf8(name).to_str() ?? "") != c.name { fail bloodkit.Broken { why: "this system has no ${c.name}" } }
+        let spaces: [u16; 2] = [0, 0]
+        let widths: [objc.CgSize; 2] = [objc.CgSize.new(0.0, 0.0), objc.CgSize.new(0.0, 0.0)]
+        let _ = bloodkit.CoreText.glyphs(font, [32, 0xA0], mut spaces, 2)
+        let _ = bloodkit.CoreText.advances(font, 0, spaces, mut widths, 2)
+        ties.push((spaces[1], (widths[1].width - widths[0].width).to_f32()))
+    }
+    Sheet { scale, canvas, fonts, ties, names, marks: Map.new(), cells: Map.new() }
+}
+
+priv fn drop_fonts(fonts: [bloodkit.Obj]) needs { bloodkit.CoreText } {
+    for f in fonts { bloodkit.CoreText.drop(f) }
+}
+
+pub fn Sheet.close(s: Sheet) needs { bloodkit.CoreText } {
+    drop_fonts(s.fonts)
+    bloodkit.CoreText.drop(s.canvas)
+}
+
+pub fn Sheet.pixels(s: Sheet) -> bloodkit.Obj needs { bloodkit.CoreText } { bloodkit.CoreText.pixels(s.canvas) }
+
+/// Empty pixels around each glyph, so that no neighbor is sampled.
+const MARGIN: f64 = 2.0
+
+/// Finds a glyph on the sheet, drawing it there if this is the first it is met.
+fn cell(mut s: Sheet, face: u64, glyph: u16) -> Cell needs { bloodkit.CoreText, Type } fails { bloodkit.Broken } {
+    let key = face * 65_536 + glyph.to_u64()
+    if s.cells.get_cloned(key) is .Some(known) { return known }
+    let font = s.fonts[face]
+    let one: [u16; 1] = [glyph]
+    let box = Type.bounds(font, 0, one, .None, 1)
+    if box.size.width <= 0.0 || box.size.height <= 0.0 {
+        // A space.
+        s.cells.insert(key, Cell {})
+        return Cell {}
+    }
+    let left = std.f64.floor(box.origin.x) - MARGIN
+    let foot = std.f64.floor(box.origin.y) - MARGIN
+    let w = (std.f64.ceil(box.origin.x + box.size.width) + MARGIN - left).to_u64()
+    let h = (std.f64.ceil(box.origin.y + box.size.height) + MARGIN - foot).to_u64()
+    let (x, y) = s.room(w, h)?
+    // The canvas counts up from its lower left corner, and the sheet down from its upper left.
+    let at: [objc.CgPoint; 1] = [objc.CgPoint.new(x.to_f64() - left, (SIDE - y - h).to_f64() - foot)]
+    bloodkit.CoreText.draw(font, one, at, 1, s.canvas)
+    let made = Cell {
+        u: x.to_f32(), v: y.to_f32(), w: w.to_f32(), h: h.to_f32()
+        left: left.to_f32(), rise: (foot + h.to_f64()).to_f32()
+    }
+    s.cells.insert(key, made)
+    made
+}
+
+/// Takes so many pixels of the sheet for something about to be drawn there, and says where they are.
+fn Sheet.room(mut s: Sheet, w: u64, h: u64) -> (u64, u64) fails { bloodkit.Broken } {
+    if w > SIDE - s.x {
+        s.x = 0
+        s.y += s.row
+        s.row = 0
+    }
+    if h > SIDE - s.y || w > SIDE { fail bloodkit.Broken { why: "the glyphs do not fit their sheet" } }
+    let at = (s.x, s.y)
+    s.x += w
+    s.row = std.num.max(s.row, h)
+    s.fresh = true
+    at
+}
+
+/// Draw once per key per sheet. The callback borrows the canvas and receives the
+/// upper left corner in CoreGraphics pixels (positive y up). Draw inside w by h.
+pub fn Sheet.slot(mut s: Sheet, key: u64, w: u64, h: u64, draw: (bloodkit.Obj, f64, f64) -> ()) -> Cell
+    needs { bloodkit.CoreText } fails { bloodkit.Broken } {
+    if s.marks.get_cloned(key) is .Some(known) { return known }
+    let (x, y) = s.room(w, h)?
+    draw(s.canvas, x.to_f64(), (SIDE - y).to_f64())
+    bloodkit.CoreText.set_gray(s.canvas, 1.0, 1.0)
+    let made = Cell { u: x.to_f32(), v: y.to_f32(), w: w.to_f32(), h: h.to_f32() }
+    s.marks.insert(key, made)
+    made
+}

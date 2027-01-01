@@ -10,7 +10,7 @@ from input to presentation or try a change to the sky, HUD, swarm or stats.
 ## Set up
 
 Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and
-[Blood](https://blood-lang.org) 0.0.28 ([changelog](https://blood-lang.org/changelog)). Run commands from the repository root.
+[Blood](https://blood-lang.org) 0.0.30 ([changelog](https://blood-lang.org/changelog)). Run commands from the repository root.
 The first build may need network access to fetch Blood's `objc` package.
 
 ```sh
@@ -24,7 +24,7 @@ If your installation is older or the pinned compiler is missing, install the exa
 version from `package.blood`. Check the version again in this directory.
 
 ```sh
-blood toolchain install 0.0.28
+blood toolchain install 0.0.30
 blood --version
 ```
 
@@ -125,7 +125,7 @@ Bare `blood check` and `blood lint` reach seven unused helpers in Blood's own
 hold. Name the app and test files explicitly as below. Include any new sources and
 omit the manifest (`package.blood`). Leave the dependency and permissions alone.
 
-With the `bloodkit.leaf` sources, Blood 0.0.28 reaches the same helpers when one lint
+With the `bloodkit.leaf` sources, Blood 0.0.30 reaches the same helpers when one lint
 names the kit and the desktop files together. `ios/build.sh` lints the kit with its iOS
 host, and the lint below covers the rest. Run both. The single `blood check` still works.
 

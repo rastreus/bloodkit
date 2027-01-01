@@ -14,7 +14,7 @@ Press Escape or Command-Q to quit.
 ## Build and run
 
 You'll need an Apple silicon Mac running macOS 15 or later, Xcode Command Line Tools
-and [Blood](https://blood-lang.org) 0.0.28 ([changelog](https://blood-lang.org/changelog)). The build script looks in `~/.blood/bin`
+and [Blood](https://blood-lang.org) 0.0.30 ([changelog](https://blood-lang.org/changelog)). The build script looks in `~/.blood/bin`
 first. The first build may need network access to fetch Blood's `objc` package.
 
 From the repository root, run
@@ -79,7 +79,7 @@ owns, with a scene and HUD, a finished one-bit picture, or pages of set type.
 
 ## How it works
 
-All application logic is in Blood. Blood 0.0.28 can call Objective-C methods and C
+All application logic is in Blood. Blood 0.0.30 can call Objective-C methods and C
 functions directly through typed `extern service` declarations. BloodKit uses these
 declarations to reach AppKit, Metal and CoreText without a native shim.
 

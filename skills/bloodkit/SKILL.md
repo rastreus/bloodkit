@@ -17,7 +17,7 @@ different foundation. Keep all app logic here in Blood.
 ## Get a window
 
 Use an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools and
-[Blood](https://blood-lang.org) 0.0.28 ([changelog](https://blood-lang.org/changelog)). The first build may need network access
+[Blood](https://blood-lang.org) 0.0.30 ([changelog](https://blood-lang.org/changelog)). The first build may need network access
 to fetch Blood's `objc` package.
 
 For a fresh checkout, run the following in an empty directory. For unpublished
@@ -40,7 +40,7 @@ blood toolchain list
 ```
 
 If Blood is older or the pinned compiler is missing, run
-`blood toolchain install 0.0.28` and check `blood --version` here again.
+`blood toolchain install 0.0.30` and check `blood --version` here again.
 `blood update --check` checks for a newer stable release. `blood update`
 installs it. When upgrading the project, keep the pin in `package.blood`
 and the `objc` revision in `package.lock` in sync.

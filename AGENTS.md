@@ -50,6 +50,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `kit/sheet.blood` | `bloodkit.leaf`: named faces, and one sheet of glyphs and caller-drawn masks |
 | `kit/setter.blood` | `bloodkit.leaf`: CoreText shaping, line breaking and glyph placement |
 | `kit/press.blood` | `bloodkit.leaf`: reusable plates of quads in one flat pass, with application kinds from 16 |
+| `kit/notice.blood` | `bloodkit.notice`: leave to show local notices, the ones that wait, and which was touched |
 | `kit/mac.blood` | Native handles and typed AppKit and Metal declarations |
 
 | Demo and tooling | Responsibility |
@@ -60,6 +61,7 @@ pointing from the demo into `kit/`. The kit must compile with a different consum
 | `hud.blood`, `hud_tests.blood` | Readings, cached labels, chart, layout, atlas and timing tests |
 | `picture_tests.blood` | Pixels of a finished picture read back from the GPU |
 | `leaf_tests.blood` | Faces and measures, cached slots, and pixels of two plates with an application kind |
+| `notice_tests.blood` | The request a notice becomes, as far as a program with no bundle can take it |
 | `profile.blood` | Repeatable offscreen benchmark using the same demo callback |
 | `examples/picture.blood` | The cost of a finished picture, offscreen |
 | [`examples/`](examples/README.md) | Standalone Plasma, Flow, Controls, Arena and Racing programs and shared startup |
@@ -135,8 +137,8 @@ Run the full sequence on an unlocked desktop. Keep the window visible for 12 sec
 BloodKit pauses rendering while occluded, including behind the lock screen.
 
 ```sh
-blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
-blood lint examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood check kit/*.blood examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood notice_tests.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
+blood lint examples/*.blood aurora.blood hud.blood hud_tests.blood leaf_tests.blood main.blood notice_tests.blood picture_tests.blood profile.blood swarm.blood swarm_tests.blood
 sh ios/build.sh clean
 sh build.sh clean
 BLOOD_NO_VERDICT_CACHE=1 blood test

@@ -1,13 +1,14 @@
 # Using BloodKit from another app
 
 BloodKit has two complete hosts, the macOS window loop and the iOS Simulator app in
-`ios/`. An app with a host of its own has four ways in.
+`ios/`. An app with a host of its own has five ways in.
 
 | You have | Use |
 | --- | --- |
 | A scene and a HUD for the kit to draw | [`open_layer` and `Gpu`](#a-scene-in-your-own-layer) |
 | A finished one-bit picture to show unaltered | [`Picture`](#a-finished-picture) |
 | Pages of set type and flat color, moved as whole plates | [`bloodkit.leaf`](#named-faces-and-line-breaking) |
+| A time at which the phone should show a notice | [`bloodkit.notice`](#local-notices) |
 | A renderer of its own, for a surface `Gpu` should not light or grade | [The kit's parts](#a-pass-of-your-own) |
 
 The iPhone app of [Strata](https://github.com/rastreus/strata) uses the second. It is a
@@ -156,3 +157,24 @@ supplies Metal statements setting `cover` from zero to one. It starts at one.
 Use `q` (Quad), `in.local` (points within the box) and `p.scale` (pixels per point).
 Pass an empty string if no custom kinds are used. See `leaf_tests.blood` for a
 two-plate pixel test.
+
+## Local notices
+
+`bloodkit.notice` has iOS show words at a day and time. Nothing is sent to or from a server,
+and no entitlement is needed. Provide `bloodkit.notice.Center`, `bloodkit.Mac`, and for `look`
+and `ask` also `objc.BlockSys` and `objc.DarwinBlockRuntime`. Link `UserNotifications`.
+
+1. Observe `bloodkit.notice.ANSWERED` on the default NSNotificationCenter. Pass the
+   NSNotification to `leave_in` for `NotAsked`, `Refused` or `Given`. It comes on the main thread.
+2. Call `look()` at launch and whenever the app becomes active, since leave can be taken back in
+   the phone's Settings. Call `ask()` when the user first wants a notice. iOS asks them once.
+3. Call `replace_all(notices)?` with every `Notice` that should wait, inside an autorelease pool
+   or a UIKit callback. iOS keeps 64 for an app and drops the rest without a word. A notice has a
+   day and a clock time and no zone, and comes once.
+4. To hear of a touch, call `listen(delegate)` in `application:didFinishLaunchingWithOptions:`.
+   In the delegate's `userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:`
+   pass the response to `touched` for the notice's `id`, and the handler to `dealt_with`.
+
+A notice that comes while the app is in front is not shown, which is iOS's default. Blood runs
+Apple's completion blocks on Apple's threads, and a block can hold plain values but no native
+handle. That is why an answer is posted, and not sent to an object of the host's.

@@ -1,0 +1,42 @@
+/// Notices as far as a program without a bundle can take them. The center itself, the user's leave and
+/// what the lock screen shows need an app.
+namespace bloodkit.notice
+
+extern service Look {
+    @objc("content") fn content(request: bloodkit.Obj) -> bloodkit.Obj
+    @objc("title") fn title(content: bloodkit.Obj) -> bloodkit.Obj
+    @objc("body") fn body(content: bloodkit.Obj) -> bloodkit.Obj
+    @objc("trigger") fn trigger(request: bloodkit.Obj) -> bloodkit.Obj
+    @objc("repeats") fn repeats(trigger: bloodkit.Obj) -> bool
+    @objc("dateComponents") fn parts(trigger: bloodkit.Obj) -> bloodkit.Obj
+    @objc("timeZone") fn zone(parts: bloodkit.Obj) -> Option<bloodkit.Obj>
+    @objc("year") fn year(parts: bloodkit.Obj) -> i64
+    @objc("month") fn month(parts: bloodkit.Obj) -> i64
+    @objc("day") fn day(parts: bloodkit.Obj) -> i64
+    @objc("hour") fn hour(parts: bloodkit.Obj) -> i64
+    @objc("minute") fn minute(parts: bloodkit.Obj) -> i64
+}
+
+fn words(s: bloodkit.Obj) -> str needs { bloodkit.Mac } { bloodkit.Mac.utf8(s).to_str() ?? "" }
+
+test "a request carries the notice's words, and its day and time in no zone" {
+    provide { Center, Look, bloodkit.Mac, objc.Runtime, objc.DarwinAutoreleasePool } {
+        let held: u64 = 0
+        objc.with_autorelease_pool() {
+            let r = request(Notice { id: "one", title: "Morning Prayer", body: "The Holy Name of Our Lord Jesus Christ", year: 2027, month: 1, day: 2, hour: 18, minute: 5 })?
+            assert words(Center.id(r)) == "one"
+            assert words(Look.title(Look.content(r))) == "Morning Prayer"
+            assert words(Look.body(Look.content(r))) == "The Holy Name of Our Lord Jesus Christ"
+            let (t, parts) = (Look.trigger(r), Look.parts(Look.trigger(r)))
+            assert !Look.repeats(t) && Look.zone(parts) is .None
+            assert [Look.year(parts), Look.month(parts), Look.day(parts), Look.hour(parts), Look.minute(parts)] == [2027, 1, 2, 18, 5]
+            held += 1
+        }
+        assert held == 1
+    }
+}
+
+test "only what the user has not been asked, and has refused, is not leave" {
+    assert Leave.of(0) == .NotAsked && Leave.of(1) == .Refused
+    for given in [2i64, 3, 4] { assert Leave.of(given) == .Given }
+}

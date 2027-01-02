@@ -44,6 +44,17 @@ Package {
             "CTLineGetTypographicBounds", "CTLineGetTrailingWhitespaceWidth", "CTLineGetGlyphRuns",
             "CFArrayGetCount", "CFArrayGetValueAtIndex", "CTRunGetGlyphCount", "CTRunGetGlyphs", "CTRunGetPositions",
             "CGContextMoveToPoint", "CGContextAddLineToPoint", "CGContextAddCurveToPoint", "CGContextClosePath", "CGContextFillPath",
+            // Notices
+            "UNUserNotificationCenter", "currentNotificationCenter", "setDelegate:", "requestAuthorizationWithOptions:completionHandler:",
+            "getNotificationSettingsWithCompletionHandler:", "authorizationStatus", "removeAllPendingNotificationRequests",
+            "addNotificationRequest:withCompletionHandler:", "UNMutableNotificationContent", "setBody:", "setSound:",
+            "UNNotificationSound", "defaultSound", "NSDateComponents", "setYear:", "setMonth:", "setDay:", "setHour:", "setMinute:",
+            "UNCalendarNotificationTrigger", "triggerWithDateMatchingComponents:repeats:", "UNNotificationRequest",
+            "requestWithIdentifier:content:trigger:", "notification", "request", "identifier",
+            "performSelectorOnMainThread:withObject:waitUntilDone:", "NSNumber", "numberWithInteger:", "integerValue",
+            "NSNotificationCenter", "defaultCenter", "NSNotification", "notificationWithName:object:", "object",
+            "NSOperationQueue", "mainQueue", "addOperationWithBlock:", "_Block_copy", "_Block_release",
+            "content", "title", "body", "trigger", "repeats", "dateComponents", "timeZone", "year", "month", "day", "hour", "minute",
             // Metal
             "MTLCreateSystemDefaultDevice", "CAMetalLayer", "MTLRenderPassDescriptor", "MTLRenderPipelineDescriptor",
             "MTLTextureDescriptor", "setDevice:", "setPixelFormat:", "setDrawableSize:", "setContentsScale:",
@@ -62,6 +73,6 @@ Package {
             "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "getBytes:bytesPerRow:fromRegion:mipmapLevel:", "waitUntilCompleted", "status",
             "GPUStartTime", "GPUEndTime",
         ]
-        macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore", "CoreText", "CoreGraphics"] }
+        macos: Link { frameworks: ["Cocoa", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "UserNotifications"] }
     }
 }

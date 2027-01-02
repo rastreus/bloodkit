@@ -1,0 +1,145 @@
+/// Notices the phone shows by itself at a day and time: the user's leave for them, the ones that are
+/// waiting, and which one was touched. They are local. Nothing here knows of a server.
+///
+/// Apple answers on a thread of its own. Each answer is sent on to the main one as an NSNotification,
+/// which the host observes as it does UIKit's.
+namespace bloodkit.notice
+
+pub extern service Center {
+    @objc_class("UNUserNotificationCenter") fn center_class() -> objc.ObjcClass
+    @objc("currentNotificationCenter") fn current(c: objc.ObjcClass) -> bloodkit.Obj
+    @objc("setDelegate:") fn set_delegate(center: bloodkit.Obj, who: bloodkit.Obj)
+    @objc("requestAuthorizationWithOptions:completionHandler:") fn request_leave(center: bloodkit.Obj, options: u64, done: objc.OnceBlock<fn(bool, Option<bloodkit.Obj>) -> ()>)
+    @objc("getNotificationSettingsWithCompletionHandler:") fn settings(center: bloodkit.Obj, done: objc.OnceBlock<fn(bloodkit.Obj) -> ()>)
+    @objc("authorizationStatus") fn status(settings: bloodkit.Obj) -> i64
+    @objc("removeAllPendingNotificationRequests") fn forget_all(center: bloodkit.Obj)
+    @objc("addNotificationRequest:withCompletionHandler:") fn add(center: bloodkit.Obj, request: bloodkit.Obj, done: Option<bloodkit.Obj>)
+    @objc_block("once") fn when_asked(f: (bool, Option<bloodkit.Obj>) -> ()) -> objc.OnceBlock<fn(bool, Option<bloodkit.Obj>) -> ()>
+    @objc_block("once") fn when_read(f: bloodkit.Obj -> ()) -> objc.OnceBlock<fn(bloodkit.Obj) -> ()>
+
+    @objc_class("UNMutableNotificationContent") fn content_class() -> objc.ObjcClass
+    @objc("setTitle:") fn set_title(content: bloodkit.Obj, s: bloodkit.Obj)
+    @objc("setBody:") fn set_body(content: bloodkit.Obj, s: bloodkit.Obj)
+    @objc("setSound:") fn set_sound(content: bloodkit.Obj, sound: bloodkit.Obj)
+    @objc_class("UNNotificationSound") fn sound_class() -> objc.ObjcClass
+    @objc("defaultSound") fn sound(c: objc.ObjcClass) -> bloodkit.Obj
+    @objc_class("NSDateComponents") fn parts_class() -> objc.ObjcClass
+    @objc("setYear:") fn set_year(parts: bloodkit.Obj, n: i64)
+    @objc("setMonth:") fn set_month(parts: bloodkit.Obj, n: i64)
+    @objc("setDay:") fn set_day(parts: bloodkit.Obj, n: i64)
+    @objc("setHour:") fn set_hour(parts: bloodkit.Obj, n: i64)
+    @objc("setMinute:") fn set_minute(parts: bloodkit.Obj, n: i64)
+    @objc_class("UNCalendarNotificationTrigger") fn trigger_class() -> objc.ObjcClass
+    @objc("triggerWithDateMatchingComponents:repeats:") fn trigger(c: objc.ObjcClass, parts: bloodkit.Obj, repeats: bool) -> bloodkit.Obj
+    @objc_class("UNNotificationRequest") fn request_class() -> objc.ObjcClass
+    @objc("requestWithIdentifier:content:trigger:") fn request(c: objc.ObjcClass, id: bloodkit.Obj, content: bloodkit.Obj, trigger: bloodkit.Obj) -> bloodkit.Obj
+
+    @objc("notification") fn notification(response: bloodkit.Obj) -> bloodkit.Obj
+    @objc("request") fn request_of(notification: bloodkit.Obj) -> bloodkit.Obj
+    @objc("identifier") fn id(request: bloodkit.Obj) -> bloodkit.Obj
+
+    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn send(who: bloodkit.Obj, message: objc.ObjcSel, with: bloodkit.Obj, wait: bool)
+    @objc_class("NSNotificationCenter") fn board_class() -> objc.ObjcClass
+    @objc("defaultCenter") fn board(c: objc.ObjcClass) -> bloodkit.Obj
+    @objc_class("NSNotification") fn news_class() -> objc.ObjcClass
+    @objc("notificationWithName:object:") fn news(c: objc.ObjcClass, name: bloodkit.Obj, about: bloodkit.Obj) -> bloodkit.Obj
+    @objc("object") fn about(news: bloodkit.Obj) -> bloodkit.Obj
+    @objc_class("NSNumber") fn number_class() -> objc.ObjcClass
+    @objc("numberWithInteger:") fn number(c: objc.ObjcClass, n: i64) -> bloodkit.Obj
+    @objc("integerValue") fn plain(number: bloodkit.Obj) -> i64
+    @objc_class("NSOperationQueue") fn queue_class() -> objc.ObjcClass
+    @objc("mainQueue") fn main_queue(c: objc.ObjcClass) -> bloodkit.Obj
+    @objc("addOperationWithBlock:") fn run(queue: bloodkit.Obj, block: bloodkit.Obj)
+}
+
+/// Whether the user lets the app show notices.
+@derive(Copy, Eq)
+pub enum Leave { NotAsked, Refused, Given }
+
+/// UNAuthorizationStatus. What is provisional is shown too, if quietly.
+fn Leave.of(status: i64) -> Leave { if status == 0 { .NotAsked } else if status == 1 { .Refused } else { .Given } }
+
+/// UNAuthorizationOptionSound and UNAuthorizationOptionAlert.
+const SOUND_AND_WORDS: u64 = 6
+
+/// A notice to be shown once, by the calendar and the clock of wherever the phone is.
+pub struct Notice {
+    /// Names it when it is touched. Another with the same name takes its place.
+    pub id: str
+    pub title: str
+    pub body: str
+    pub year: i64
+    pub month: u64
+    pub day: u64
+    pub hour: u64
+    pub minute: u64
+}
+
+priv fn center() -> bloodkit.Obj needs { Center } { Center.current(Center.center_class()) }
+
+/// Has `who` told when a notice is touched, by
+/// `userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:`. The center does not
+/// keep `who`. Call it before the app has finished launching, or the touch that launched it is lost.
+pub fn listen(who: bloodkit.Obj) needs { Center } { Center.set_delegate(center(), who) }
+
+/// The name of the NSNotification that brings an answer about leave. Its object is for `leave_in`.
+pub const ANSWERED: std.ffi.CStr = c"BloodKitNoticeLeave"
+
+/// Posts an answer on the main thread, from whichever one this is.
+priv fn answer(status: i64) needs { Center, bloodkit.Mac } {
+    let name = bloodkit.Mac.string(bloodkit.Mac.string_class(), ANSWERED)
+    let news = Center.news(Center.news_class(), name, Center.number(Center.number_class(), status))
+    Center.send(Center.board(Center.board_class()), bloodkit.Mac.selector(c"postNotification:"), news, false)
+}
+
+/// Finds out whether there is leave, without asking for it. The answer comes as `ANSWERED`.
+pub fn look() needs { Center, bloodkit.Mac, objc.BlockRuntime } {
+    let done = Center.when_read() { settings => answer(Center.status(settings)) }
+    Center.settings(center(), done)
+    objc.once_block_release(move done)
+}
+
+/// Asks the user for leave. iOS puts the question once, and after that gives the same answer without
+/// it. The answer comes as `ANSWERED`.
+pub fn ask() needs { Center, bloodkit.Mac, objc.BlockRuntime } {
+    let done = Center.when_asked() { given, _error => answer(if given { 2 } else { 1 }) }
+    Center.request_leave(center(), SOUND_AND_WORDS, done)
+    objc.once_block_release(move done)
+}
+
+/// What an `ANSWERED` says.
+pub fn leave_in(news: bloodkit.Obj) -> Leave needs { Center } { Leave.of(Center.plain(Center.about(news))) }
+
+/// The request for a notice, which the caller's autorelease pool owns.
+fn request(n: Notice) -> bloodkit.Obj needs { Center, bloodkit.Mac } fails { bloodkit.Broken } {
+    let content = bloodkit.Mac.make(Center.content_class())
+    defer bloodkit.Mac.release(content)
+    Center.set_title(content, bloodkit.text(n.title)?)
+    Center.set_body(content, bloodkit.text(n.body)?)
+    Center.set_sound(content, Center.sound(Center.sound_class()))
+    // With no time zone in it, the time is the phone's own.
+    let parts = bloodkit.Mac.make(Center.parts_class())
+    defer bloodkit.Mac.release(parts)
+    Center.set_year(parts, n.year)
+    Center.set_month(parts, n.month.to_i64())
+    Center.set_day(parts, n.day.to_i64())
+    Center.set_hour(parts, n.hour.to_i64())
+    Center.set_minute(parts, n.minute.to_i64())
+    Center.request(Center.request_class(), bloodkit.text(n.id)?, content, Center.trigger(Center.trigger_class(), parts, false))
+}
+
+/// Forgets every notice that is waiting, and has these wait instead. iOS keeps 64 for an app, and drops
+/// the rest without a word.
+pub fn replace_all(notices: [Notice]) needs { Center, bloodkit.Mac } fails { bloodkit.Broken } {
+    let c = center()
+    Center.forget_all(c)
+    for n in notices { Center.add(c, request(n)?, .None) }
+}
+
+/// The id of the notice that was touched.
+pub fn touched(response: bloodkit.Obj) -> str needs { Center, bloodkit.Mac } {
+    bloodkit.Mac.utf8(Center.id(Center.request_of(Center.notification(response)))).to_str() ?? ""
+}
+
+/// Runs the block that came with the touch, which tells iOS that it has been dealt with.
+pub fn dealt_with(block: bloodkit.Obj) needs { Center } { Center.run(Center.main_queue(Center.queue_class()), block) }
